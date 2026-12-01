@@ -1580,12 +1580,19 @@ details.spell p { margin: 6px 0 0; }
   });
   function setIntro(hidden, remember) {
     document.querySelector("section.intro").hidden = hidden;
-    $("introShow").hidden = !hidden;
+    $("introShow").hidden = false;
+    $("introShow").textContent = hidden ? "Show the starter guide" : "Hide the starter guide";
+    $("introShow").setAttribute("aria-expanded", hidden ? "false" : "true");
     if (remember) { try { localStorage.setItem("wagonIntroHidden", hidden ? "1" : ""); } catch (e) {} }
   }
   $("introHide").addEventListener("click", () => setIntro(true, true));
-  $("introShow").addEventListener("click", () => { setIntro(false, true); document.querySelector("section.intro").scrollIntoView({ block: "start" }); });
-  { let ih = false; try { ih = localStorage.getItem("wagonIntroHidden") === "1"; } catch (e) {} setIntro(ih, false); }
+  $("introShow").addEventListener("click", () => {
+    const open = !document.querySelector("section.intro").hidden;
+    setIntro(open, true);
+    if (!open) document.querySelector("section.intro").scrollIntoView({ block: "start" });
+  });
+  { let seen = false; try { seen = localStorage.getItem("wagonIntroSeen") === "1"; localStorage.setItem("wagonIntroSeen", "1"); } catch (e) {}
+    setIntro(seen, false); }
   function setRules(collapsed, remember) {
     $("rules").classList.toggle("collapsed", collapsed);
     $("rulesToggle").textContent = collapsed ? "Show the rules" : "Collapse";
