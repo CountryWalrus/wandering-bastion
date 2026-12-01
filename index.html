@@ -246,6 +246,13 @@ details.spell p { margin: 6px 0 0; }
 .role-dm .player-only, body:not(.role-player) .player-only { display: none !important; }
 .pc.other .facdesc { opacity: .85; }
 .whochip { font-weight: 700; }
+.hirewrap { display: grid; gap: 4px; }
+.hirewrap .flabel { font-family: var(--display); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.hires { display: grid; gap: 6px; }
+.hire { display: flex; gap: 6px; align-items: center; }
+.hire input { flex: 1 1 auto; min-width: 0; }
+.hire.ok { padding: 4px 4px 4px 10px; border: 1px solid var(--line); border-left: 3px solid var(--ok); border-radius: 4px; background: var(--surface); }
+.hire .hname { flex: 1; font-weight: 700; }
 </style>
 </head>
 <body style="margin:0">
@@ -1003,6 +1010,45 @@ details.spell p { margin: 6px 0 0; }
     return box;
   }
   const HIRE = { "Armory": 1, "Barracks": 1, "Garden": 1, "Library": 1, "Storehouse": 1, "Gaming Hall": 4, "Greenhouse": 1, "Stable": 1, "Teleportation Circle": 1, "Theater": 3, "Workshop": 3, "Training Area": 4, "Trophy Room": 1, "Archive": 1, "Meditation Chamber": 1, "Menagerie": 2, "Observatory": 1, "Pub": 1, "Reliquary": 1, "Demiplane": 1, "Guildhall": 1, "Sanctum": 4, "War Room": 2 };
+  // Hireling names: one box per hireling, each confirmed separately. Stored as hires: { "0": { name, ok }, ... }.
+  function crewList(d) {
+    const n = HIRE[d.type] || 1, hs = isObj(d.hires) ? d.hires : null, out = [];
+    if (hs) { for (let i = 0; i < n; i++) { const x = hs[i]; if (x && x.ok && x.name) out.push(x.name); } return out; }
+    return String(d.hirelings || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, n);
+  }
+  function crewPhrase(d) { const c = crewList(d); return c.length < 2 ? (c[0] || "") : c.slice(0, -1).join(", ") + " and " + c[c.length - 1]; }
+  function orderText(d) {
+    const t = ORDER_DESC[d.order] || "", c = crewPhrase(d);
+    if (!c) return t;
+    const many = crewList(d).length > 1, v = (one, more) => c + " " + (many ? more : one);
+    return t.replace("your hirelings gather", v("gathers", "gather")).replace("your hirelings dig", v("digs", "dig"))
+      .replace("your hirelings buy and sell", v("buys and sells", "buy and sell")).replace("your hirelings bring", v("brings", "bring"))
+      .replace("the assistants help", v("helps", "help")).replace("upkeep only.", "upkeep only, with " + c + " keeping things ticking over.");
+  }
+  function hireBoxes(d, id, ro) {
+    const n = HIRE[d.type] || 1, hs = isObj(d.hires) ? d.hires : {};
+    const legacy = isObj(d.hires) ? [] : String(d.hirelings || "").split(",").map((x) => x.trim()).filter(Boolean);
+    const wrap = h("div", { class: "hires" });
+    for (let i = 0; i < n; i++) {
+      const cur = hs[i] || { name: legacy[i] || "", ok: !!legacy[i] };
+      const row = h("div", { class: "hire" + (cur.ok ? " ok" : "") });
+      if (cur.ok && cur.name) {
+        const ch = h("button", { type: "button", class: "ghost", disabled: ro, text: "Change", "aria-label": "Change hireling " + (i + 1) });
+        ch.addEventListener("click", () => facWrite(id, { hires: { [i]: { name: cur.name, ok: false } } }));
+        row.append(h("span", { class: "hname", text: cur.name }), ch);
+      } else {
+        const inp = h("input", { type: "text", id: "fh-" + id + "-" + i, value: cur.name || "", maxlength: 60, disabled: ro, "aria-label": "Hireling " + (i + 1) + " name",
+          placeholder: ["e.g. Old Marta", "e.g. Fen Tallowby", "e.g. Jory Two-Thumbs", "e.g. Sister Ilse"][i % 4] });
+        const ok = h("button", { type: "button", disabled: ro, text: "Confirm", "aria-label": "Confirm hireling " + (i + 1) });
+        const go = () => { const v = inp.value.trim().slice(0, 60); if (!v) { inp.focus(); return; } facWrite(id, { hires: { [i]: { name: v, ok: true } } }); };
+        ok.addEventListener("click", go);
+        inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } });
+        row.append(inp, ok);
+      }
+      wrap.append(row);
+    }
+    return wrap;
+  }
   function facCard(f, lvl, town, taken, edit) {
     const d = f.data, id = f.id, ro = readOnly || !edit;
     const status = ["idle", "working", "done"].includes(d.status) ? d.status : "idle";
@@ -1011,7 +1057,7 @@ details.spell p { margin: 6px 0 0; }
       return h("article", { class: "facmini " + status },
         h("b", { text: (d.nickname ? d.nickname + " (" + d.type + ")" : d.type) + (d.type === "Garden" && GARDEN[d.variant] ? " · " + d.variant : "") }),
         h("span", { text: (d.order || "Maintain") + (d.detail ? ": " + d.detail : "") }),
-        h("span", { class: "hint", text: stl + (d.hirelings ? " · Hirelings: " + d.hirelings : "") }));
+        h("span", { class: "hint", text: stl + (crewPhrase(d) ? " · Run by " + crewPhrase(d) : "") }));
     }
     const typeSel = h("select", { id: "ft-" + id, "aria-label": "Facility", disabled: ro,
       onchange: (e) => facWrite(id, { type: e.target.value, order: "Maintain", status: "idle", variant: "", detail: "" }) });
@@ -1042,8 +1088,7 @@ details.spell p { margin: 6px 0 0; }
     const gType = d.type === "Garden" ? (GARDEN[d.variant] ? d.variant : "") : "";
     const varSel = d.type === "Garden" ? h("select", { id: "fv-" + id, "aria-label": "Garden type", disabled: ro, onchange: (e) => facWrite(id, { variant: e.target.value }) },
       h("option", { value: "", text: "Pick a type", selected: !gType }), ...Object.keys(GARDEN).map((k) => h("option", { value: k, text: k, selected: k === gType }))) : null;
-    const hire = h("input", { type: "text", id: "fh-" + id, value: d.hirelings || "", placeholder: nHire === 1 ? "e.g. Old Marta, gardener" : "e.g. " + nHire + " names, separated by commas", disabled: ro,
-      onchange: (e) => facWrite(id, { hirelings: e.target.value.slice(0, 200) }) });
+    const hire = hireBoxes(d, id, ro);
     const del = edit ? h("button", { class: "ghost danger manage-only", disabled: readOnly, text: "Remove" }) : null;
     if (del) del.addEventListener("click", () => confirmClick(del, "f" + id, "Click again to remove", () => db.doc("facilities/" + id).delete().catch(handleWriteError)));
     const blockedNow = NEEDS_TOWN.includes(d.order) && !town;
@@ -1053,18 +1098,18 @@ details.spell p { margin: 6px 0 0; }
     if (sub) sub.addEventListener("click", () => {
       const ord = $("fo-" + id)?.value || d.order || "Maintain", det = ($("fd-" + id)?.value || "").slice(0, 300);
       facWrite(id, { order: ord, detail: det, status: ord === "Maintain" ? "idle" : "working", submittedTurn: curTurn, submittedAt: new Date().toISOString(), submittedBy: who || "" });
-      saving("Orders sent for turn " + curTurn + ".");
+      saving((crewPhrase(d) ? crewPhrase(d) + (crewList(d).length > 1 ? " have" : " has") + " their orders" : "Orders sent") + " for turn " + curTurn + ".");
     });
     return h("article", { class: "fac " + status },
       h("div", { class: "frow" }, h("label", { class: "manage-only" }, "Facility", typeSel), h("div", { class: "use-only fname", style: "align-self:center", text: (d.nickname ? d.nickname + " (" + d.type + ")" : d.type) })),
       h("div", { class: "statuswrap" }, h("span", { class: "flabel", text: "Status" }), statusSel),
       h("div", { class: "frow2" }, h("label", { class: "manage-only" }, "Called", nick), h("label", {}, "This turn's order", orderSel)),
       varSel ? h("label", {}, "Garden type", varSel) : null,
-      h("div", { class: "facdesc", text: (DESC[d.type] || "") + (d.order && ORDER_DESC[d.order] ? " This turn: " + ORDER_DESC[d.order] : "") + (gType && d.order === "Harvest" ? " Yield: " + GARDEN[gType] : "") }),
+      h("div", { class: "facdesc", text: (DESC[d.type] || "") + (d.order && ORDER_DESC[d.order] ? " This turn: " + orderText(d) : "") + (gType && d.order === "Harvest" ? " Yield: " + GARDEN[gType] : "") }),
       growsBox(d.type),
       blockedNow ? h("div", { class: "notice", text: d.order + " needs a settlement stop this turn. Stop in town or switch the order." }) : null,
       h("label", {}, "Order details", detail),
-      h("label", {}, "Hirelings (" + nHire + ")", hire),
+      h("div", { class: "hirewrap" }, h("span", { class: "flabel", text: "Hirelings (" + nHire + ")" }), hire),
       h("div", { class: "row" }, subState, h("span", { class: "row", style: "gap:8px;margin:0" }, sub, del)));
   }
 
@@ -1170,10 +1215,10 @@ details.spell p { margin: 6px 0 0; }
     box.append(h("h3", { text: d.nickname || d.type }),
       h("p", { class: "hint", text: d.type + " · " + (d.owner || "Party") + "'s facility · " + st }),
       h("p", { text: DESC[d.type] || "" }),
-      h("p", {}, h("b", { text: "This turn: " + (d.order || "Maintain") + ". " }), ORDER_DESC[d.order] || ""));
+      h("p", {}, h("b", { text: "This turn: " + (d.order || "Maintain") + ". " }), orderText(d)));
     if (d.detail) box.append(h("p", { class: "hint", text: "Details: " + d.detail }));
     if (d.type === "Garden" && GARDEN[d.variant]) box.append(h("p", { class: "hint", text: d.variant + " garden. Harvest: " + GARDEN[d.variant] }));
-    box.append(h("p", { class: "hint", text: "Hirelings (" + (HIRE[d.type] || 1) + "): " + (d.hirelings || "not named yet") }));
+    box.append(h("p", { class: "hint", text: "Hirelings (" + (HIRE[d.type] || 1) + "): " + (crewList(d).join(", ") || "not named yet") }));
     const jump = h("button", { class: "ghost", text: "Go to its card" });
     jump.addEventListener("click", () => { const el = $("ft-" + id); if (el) { el.scrollIntoView({ block: "center" }); el.focus(); } });
     box.append(h("div", {}, jump));
@@ -1380,7 +1425,7 @@ details.spell p { margin: 6px 0 0; }
     active.forEach((f) => {
       const d = f.data, blocked = NEEDS_TOWN.includes(d.order) && !town;
       od.append(dk(d.status === "done" ? "hot" : blocked ? "warn" : "",
-        (d.owner || "?") + " · " + (d.nickname || d.type) + " · " + (d.order || "Maintain") + (d.detail ? ": " + d.detail : " (no details given)") +
+        (d.owner || "?") + " · " + (d.nickname || d.type) + (crewPhrase(d) ? " (" + crewPhrase(d) + ")" : "") + " · " + (d.order || "Maintain") + (d.detail ? ": " + d.detail : " (no details given)") +
         (d.status === "done" ? " · ready to hand out" : blocked ? " · needs a settlement stop" : " · in progress")));
     });
     // requests
