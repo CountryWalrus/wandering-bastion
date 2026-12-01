@@ -398,6 +398,7 @@ details.spell p { margin: 6px 0 0; }
         <div class="notice" id="grimboEffect" style="border-left-color:var(--verdigris)"></div>
         <label class="label" for="grimboNotes">Harness, barding &amp; quirks</label>
         <textarea id="grimboNotes" placeholder="Upgrades, injuries, favourite snacks, grudges..."></textarea>
+        <div class="row" style="justify-content:flex-end"><span class="hint" id="grimboSaved" aria-live="polite"></span><button id="grimboSave" type="button" class="primary">Save</button></div>
       </section>
       <section class="panel" aria-labelledby="h-log">
         <div class="phead"><h2 id="h-log">Bastion notes</h2><span class="hint">Newest first</span></div>
@@ -1515,6 +1516,14 @@ details.spell p { margin: 6px 0 0; }
   $("wagonName").addEventListener("change", (e) => change({ name: e.target.value.trim().slice(0, 80) || DEFAULTS.name }));
   $("location").addEventListener("change", (e) => change({ location: e.target.value.slice(0, 160) }));
   $("grimboNotes").addEventListener("change", (e) => change({ grimbo: { notes: e.target.value.slice(0, 2000) } }));
+  $("grimboNotes").addEventListener("input", () => { $("grimboSaved").textContent = "Not saved yet"; });
+  $("grimboSave").addEventListener("click", () => {
+    if (readOnly) return;
+    change({ grimbo: { notes: $("grimboNotes").value.slice(0, 2000) } });
+    clearTimeout(flushTimer); flush();
+    $("grimboSaved").textContent = "Saved";
+    setTimeout(() => { if ($("grimboSaved").textContent === "Saved") $("grimboSaved").textContent = ""; }, 2000);
+  });
   ["townNo", "townYes"].forEach((id) => $(id).addEventListener("change", (e) => { if (e.target.checked) change({ town: id === "townYes" }); }));
   ["travel", "camp", "battle"].forEach((m) => $("mode-" + m).addEventListener("change", (e) => {
     if (!e.target.checked) return;
