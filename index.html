@@ -248,6 +248,7 @@ details.spell p { margin: 6px 0 0; }
 .pc.other .facdesc { opacity: .85; }
 .whochip { font-weight: 700; }
 #introHide { display: none !important; } /* the header toggle opens/closes the guide */
+#wlDown, #wlUpQuick { width: auto; min-width: 36px; padding: 0 8px; }
 .hirewrap { display: grid; gap: 4px; }
 .hirewrap .flabel { font-family: var(--display); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .hires { display: grid; gap: 6px; }
@@ -307,6 +308,14 @@ details.spell p { margin: 6px 0 0; }
     <div class="phead"><h2 id="h-desk">DM desk</h2><span class="hint">Only shows when you're signed in as DM</span></div>
     <div class="deskgrid">
       <div class="deskcol">
+        <div class="label">Levels</div>
+        <div class="statrow">
+          <div class="stat"><span class="hint">Party level</span>
+            <span class="counter"><button id="plDown" type="button" aria-label="Lower party level">−</button><span class="val" id="plVal">9</span><button id="plUp" type="button" aria-label="Raise party level">+</button></span></div>
+          <div class="stat"><span class="hint">Wagon level</span>
+            <span class="counter"><button id="wlDown" type="button" aria-label="Lower wagon level">−</button><span class="val" id="wlVal">1</span><button id="wlUpQuick" type="button" aria-label="Raise wagon level without paying" title="For fixing mistakes. Use Level up the wagon for a real level-up.">+</button></span></div>
+        </div>
+        <div class="hint">For fixing mistakes and testing. A real wagon level-up still goes through "Level up the wagon", which logs the payment.</div>
         <div class="label">Bastion events this turn</div>
         <div id="deskEvents" class="desklist"></div>
         <div class="row" style="justify-content:flex-start;gap:8px"><label class="hint" style="display:flex;gap:6px;align-items:center">Rolled it yourself? <input id="deskRollNum" type="number" min="1" max="100" inputmode="numeric" placeholder="1-100" style="width:84px"></label><button id="deskRollAny" class="ghost">Roll an event anyway</button></div>
@@ -1557,6 +1566,21 @@ details.spell p { margin: 6px 0 0; }
       addLog("Paid " + N.gp.toLocaleString() + " gp to raise the wagon to level " + N.lv + ": " + N.name + ". " + N.perks.join(", ") + ".");
     });
   });
+  // DM desk level controls: quick corrections, no log entry.
+  function setWagonLevel(lv) {
+    const w = view(), cur = wl(w).lv; lv = Math.min(WLEVELS.length, Math.max(1, lv));
+    if (lv === cur) return;
+    const L = WLEVELS[lv - 1], patch = { wagonLevel: lv, wagonHp: Math.min(num(w.wagonHp, L.hp), L.hp) };
+    if (lv > cur) patch.wagonHp = L.hp;
+    const basics = Array.isArray(w.basics) ? w.basics : [];
+    if (cur >= 2 && lv < 2) { const i = basics.map((b) => b.name + "|" + b.size).lastIndexOf("Storage|Cramped"); if (i >= 0) patch.basics = basics.filter((_, j) => j !== i); }
+    if (cur < 2 && lv >= 2) patch.basics = basics.concat([{ name: "Storage", size: "Cramped" }]);
+    change(patch);
+  }
+  $("wlDown").addEventListener("click", () => { if (isDM()) confirmClick($("wlDown"), "wld", "Sure?", () => setWagonLevel(wl(view()).lv - 1)); });
+  $("wlUpQuick").addEventListener("click", () => { if (isDM()) confirmClick($("wlUpQuick"), "wlu", "Sure?", () => setWagonLevel(wl(view()).lv + 1)); });
+  $("plDown").addEventListener("click", () => { if (isDM()) change({ level: Math.max(5, num(view().level, 9) - 1) }); });
+  $("plUp").addEventListener("click", () => { if (isDM()) change({ level: Math.min(20, num(view().level, 9) + 1) }); });
   $("restBtn").addEventListener("click", () => {
     const btn = $("restBtn");
     confirmClick(btn, "rest", "Finish a long rest?", () => {
@@ -1594,7 +1618,7 @@ details.spell p { margin: 6px 0 0; }
   lvlInput.addEventListener("change", (e) => change({ level: Math.min(20, Math.max(5, num(e.target.value, 9))) }));
   $("lvlSlot").append(lvlInput);
   const origRenderWagon = renderWagon;
-  renderWagon = function () { origRenderWagon(); setVal("lvlInput", num(view().level, 9)); };
+  renderWagon = function () { origRenderWagon(); setVal("lvlInput", num(view().level, 9)); $("plVal").textContent = num(view().level, 9); if (!armed.get("wld") && !armed.get("wlu")) { $("wlDown").textContent = "−"; $("wlUpQuick").textContent = "+"; } $("wlVal").textContent = wl(view()).lv; $("wlDown").disabled = readOnly || wl(view()).lv <= 1; $("wlUpQuick").disabled = readOnly || wl(view()).lv >= WLEVELS.length; $("plDown").disabled = readOnly || num(view().level, 9) <= 5; $("plUp").disabled = readOnly || num(view().level, 9) >= 20; };
 
   function setWho(v, remember) {
     who = v;
