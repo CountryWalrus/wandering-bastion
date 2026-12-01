@@ -539,7 +539,7 @@ details.spell p { margin: 6px 0 0; }
         </ul>
         <h3>Leomund's Tiny Hut</h3>
         <ul>
-          <li>Only while camped. Takes 10 minutes to raise (1 minute from wagon level 4), lasts 8 hours, once per long rest.</li>
+          <li>Only while camped. Takes 10 minutes to raise and another 10 minutes to pack away (1 minute each from wagon level 4), lasts 8 hours, once per long rest.</li>
           <li><b>Long rest button</b> (under Right now): press it when the party finishes a long rest. The Tiny Hut is ready again, and a Tired or Exhausted Grimbo is Fresh. Hurt and Grumpy stay until dealt with, and wagon damage still needs paid repairs.</li>
           <li>The wagon casts Leomund's Tiny Hut on itself, enlarged: a 30-ft radius that covers the wagon and Grimbo. Nothing outside can see in. Creatures and objects can't pass through unless you allow them, and spells can't reach in through it.</li>
           <li>Set the "Right now" box to Camped to raise it. Battle mode shows the wagon's combat stats and every finished weapon and upgrade.</li>
@@ -635,7 +635,7 @@ details.spell p { margin: 6px 0 0; }
     { lv: 3, name: "War Wagon", gp: 4000, ac: 15, hp: 120, thr: 10, need: 10, slots: 2, cost: "4,000 gp, 2 turns of work, and a rare material",
       perks: ["2 special facilities per PC", "Second weapon mount"] },
     { lv: 4, name: "Wandering Bastion", gp: 8000, ac: 16, hp: 150, thr: 10, need: 11, slots: 2, cost: "8,000 gp, 3 turns of work, and a quest component",
-      perks: ["Swivel mount: load the ballista as part of the fire action once per round", "Tiny Hut goes up in 1 minute"] },
+      perks: ["Swivel mount: load the ballista as part of the fire action once per round", "Tiny Hut goes up and packs away in 1 minute"] },
     { lv: 5, name: "Moving Keep", gp: 15000, ac: 16, hp: 180, thr: 15, need: 13, slots: 3, cost: "15,000 gp, 4 turns of work, and a quest component",
       perks: ["3 special facilities per PC", "Third weapon mount"] },
     { lv: 6, name: "Legend on Wheels", gp: 30000, ac: 17, hp: 220, thr: 15, need: 15, slots: 4, cost: "30,000 gp, 5 turns of work, and a quest component",
@@ -865,7 +865,7 @@ details.spell p { margin: 6px 0 0; }
     } else if (mode === "camp") {
       const up = w.shelter === "deployed", used = !!w.domeUsed;
       const info = h("details", { class: "spell" }, h("summary", { text: "How Leomund's Tiny Hut works" }),
-        h("p", { text: "The wagon's built-in version of the spell, enlarged to cover the wagon and Grimbo in a 30-ft radius. It lasts 8 hours" + (L.lv >= 6 ? " or until dismissed" : "") + " and works once per long rest. Raising it takes " + (L.lv >= 4 ? "1 minute" : "10 minutes") + ", and only while camped." }),
+        h("p", { text: "The wagon's built-in version of the spell, enlarged to cover the wagon and Grimbo in a 30-ft radius. It lasts 8 hours" + (L.lv >= 6 ? " or until dismissed" : "") + " and works once per long rest. Raising it takes " + (L.lv >= 4 ? "1 minute" : "10 minutes") + ", only while camped, and packing it away takes another " + (L.lv >= 4 ? "1 minute" : "10 minutes") + "." }),
         h("p", { text: "Nothing outside can see in. Creatures and objects can't pass through unless you allow them, and spells and magical effects can't reach in through it. Anyone inside can see out. The air inside stays dry and comfortable whatever the weather." }));
       info.open = hutOpen; info.addEventListener("toggle", () => { hutOpen = info.open; });
       box.append(h("div", { class: "label", text: "Leomund's Tiny Hut" }),
