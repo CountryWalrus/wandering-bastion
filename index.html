@@ -1,0 +1,1721 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="supa-db.js"></script>
+<title>Wandering Bastion Ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@500;700&family=Roboto:wght@400;500;700&display=swap">
+<style>
+/* Layout: a wagon's logbook. Header band, then a two-column ledger (wagon & stores | facilities & log) that stacks on phones. */
+:root {
+  --bg: #eeece8;
+  --surface: #ffffff;
+  --sunk: #f1efeb;
+  --ink: #1b1c1e;
+  --muted: #62666c;
+  --line: #d8d4cc;
+  --brass: #b8862b;
+  --verdigris: #c53131;
+  --danger: #b3261e;
+  --ok: #2e7d4f;
+  --warn: #9a6a00;
+  --band: #1e2023;
+  --band-ink: #f4f1ea;
+  --display: "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "Roboto", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1418; --surface: #1a2026; --sunk: #222a31; --ink: #e8e6e1; --muted: #9aa3ab;
+    --line: #313b44; --brass: #d9a441; --verdigris: #e2483d; --danger: #ef6b5e; --ok: #5cc48a; --warn: #e2b34a; --band: #0a0d10; --band-ink: #f4f1ea;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1418; --surface: #1a2026; --sunk: #222a31; --ink: #e8e6e1; --muted: #9aa3ab;
+  --line: #313b44; --brass: #d9a441; --verdigris: #e2483d; --danger: #ef6b5e; --ok: #5cc48a; --warn: #e2b34a; --band: #0a0d10; --band-ink: #f4f1ea;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 16px; line-height: 1.45; }
+.wrap { max-width: 1320px; margin: 0 auto; padding-block: 20px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; padding: 16px 18px; background: var(--band); color: var(--band-ink); border-bottom: 3px solid var(--verdigris); border-radius: 6px 6px 0 0; margin-bottom: 20px; }
+header.top .eyebrow { color: #a9adb3; }
+header.top button { color: var(--band-ink); border-color: #4a4f56; background: transparent; }
+header.top button.primary { background: var(--verdigris); border-color: var(--verdigris); color: #fff; }
+.eyebrow { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+h1 { margin: 2px 0 0; font-family: var(--display); font-weight: 700; text-transform: uppercase; letter-spacing: .02em; font-size: clamp(28px, 5vw, 42px); line-height: 1.05; text-wrap: balance; }
+h1 input[type=text] { font: inherit; min-height: 0; border-radius: 0; color: inherit; background: transparent; border: 0; border-bottom: 1px dashed transparent; width: 100%; padding: 0; }
+h1 input:hover, h1 input:focus { border-bottom-color: var(--line); outline: none; }
+.turnbox { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 0 1 auto; }
+header.top > div:first-child { flex: 1 1 540px; }
+.turn { text-align: center; border: 1px solid #4a4f56; border-radius: 6px; padding: 6px 10px; min-width: 76px; }
+.turn .eyebrow { font-size: 10px; }
+.turn b { display: block; font-family: var(--display); font-weight: 700; font-size: 34px; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; }
+h2 { font-family: var(--display); font-weight: 700; font-size: 19px; margin: 0; text-transform: uppercase; letter-spacing: .04em; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 820px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+section.panel { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--verdigris); border-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,.06); padding: 16px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.phead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.hint { color: var(--muted); font-size: 14px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.label { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+button, select, input, textarea { font: inherit; color: var(--ink); }
+button { cursor: pointer; background: var(--sunk); border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; min-height: 36px; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button.primary { background: var(--verdigris); color: #fff; border-color: var(--verdigris); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; font-size: 14px; }
+button.ghost { background: transparent; }
+button.danger { color: var(--danger); }
+button:disabled, select:disabled, input:disabled, textarea:disabled { opacity: .55; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+input[type=text], input[type=number], select, textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; min-height: 36px; min-width: 0; }
+textarea { width: 100%; resize: vertical; min-height: 72px; }
+.counter { display: inline-flex; align-items: center; gap: 4px; }
+.counter button { width: 36px; padding: 0; font-weight: 700; }
+.counter .val { font-family: var(--display); min-width: 3ch; text-align: center; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 18px; }
+.bar { height: 10px; background: var(--sunk); border-radius: 5px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--ok); transition: width .2s; }
+.bar.mid i { background: var(--warn); } .bar.low i { background: var(--danger); }
+.hpline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hpline .big { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hpline input { width: 72px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border-radius: 999px; padding: 4px 12px; min-height: 32px; background: transparent; }
+.chip[aria-pressed=true] { background: var(--verdigris); color: #fff; border-color: var(--verdigris); font-weight: 700; }
+.toggle[aria-pressed=true] { background: var(--verdigris); color: #fff; border-color: var(--verdigris); font-weight: 700; }
+.stores { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 14px; }
+.store { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.store span { font-size: 15px; }
+.store.gold .val { color: var(--brass); }
+.slots { display: flex; gap: 4px; align-items: center; }
+.slots i { width: 14px; height: 14px; border-radius: 3px; border: 1.5px solid var(--brass); }
+.slots i.on { background: var(--brass); }
+.fac { border: 1px solid var(--line); border-radius: 6px; padding: 12px; display: grid; gap: 10px; background: var(--bg); border-left: 4px solid var(--line); }
+.fac.working { border-left-color: var(--verdigris); }
+.fac.done { border-left-color: var(--brass); }
+.fac .frow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.fac .frow2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+@media (max-width: 460px) { .fac .frow, .fac .frow2 { grid-template-columns: minmax(0, 1fr); } }
+.fac label { display: grid; gap: 3px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 700; min-width: 0; }
+.fac label > * { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 15px; color: var(--ink); width: 100%; }
+.fac fieldset.radios label { display: inline-flex; text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 400; color: var(--ink); }
+.fac fieldset.radios label:has(input:checked) { font-weight: 700; }
+.fac fieldset.radios label > * { width: auto; }
+.fac .fname { font-weight: 700; font-size: 17px; }
+.empty { border: 1.5px dashed var(--line); border-radius: 6px; padding: 18px; text-align: center; color: var(--muted); }
+.logform { display: flex; gap: 8px; }
+.logform input { flex: 1; }
+ol.log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+ol.log li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
+ol.log .t { font-size: 12px; font-weight: 700; color: var(--verdigris); white-space: nowrap; font-variant-numeric: tabular-nums; }
+ol.log .x { overflow-wrap: anywhere; }
+ol.log button { min-height: 28px; padding: 2px 8px; font-size: 13px; }
+.banner { padding: 10px 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--sunk); font-size: 15px; }
+.banner.err { border-color: var(--danger); color: var(--danger); }
+.saving { font-size: 13px; color: var(--muted); min-height: 1em; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.pc { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 10px; }
+.pc:first-of-type { border-top: 0; padding-top: 0; }
+.pchead { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pchead b { font-size: 18px; }
+.tag { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.tag.alert { border-color: var(--warn); color: var(--warn); }
+.basics { display: grid; gap: 6px; }
+.basic { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 6px; align-items: center; }
+section.rules { margin-top: 28px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--verdigris); border-radius: 4px; }
+section.rules h2 { font-size: 22px; }
+section.rules.collapsed > :not(.phead) { display: none !important; }
+section.rules h3 { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--verdigris); margin: 18px 0 6px; }
+section.rules ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+section.rules p { margin: 6px 0; }
+.rgrid { columns: 3 300px; column-gap: 32px; }
+.rgrid > div { display: contents; }
+.rgrid ul, .rgrid p, .rgrid li, .rgrid .fguide > div { break-inside: avoid; }
+.rgrid h3 { break-after: avoid; }
+.introgrid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px 28px; align-items: start; }
+@media (max-width: 820px) { .introgrid { grid-template-columns: minmax(0, 1fr); } }
+.diagwrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(240px, 2fr); gap: 16px 24px; align-items: start; }
+.diagwrap .roominfo { border-top: 0; padding-top: 0; border-left: 1px solid var(--line); padding-left: 20px; }
+@media (max-width: 980px) { .diagwrap { grid-template-columns: minmax(0, 1fr); } .diagwrap .roominfo { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 12px; } }
+.facpanel { margin-bottom: 20px; }
+#pcList { grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); align-items: start; }
+#pcList .pc { border: 1px solid var(--line); border-radius: 4px; padding: 12px; background: var(--surface); }
+.facmini { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 4px; padding: 8px 10px; background: var(--bg); display: grid; gap: 2px; font-size: 15px; }
+.facmini.working { border-left-color: var(--verdigris); } .facmini.done { border-left-color: var(--brass); }
+.gstack { display: grid; gap: 4px; }
+.statrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.stat { display: grid; gap: 4px; }
+.intro { margin-bottom: 20px; }
+.viewbar { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.use-mode .manage-only { display: none !important; }
+.manage-mode .use-only { display: none !important; }
+.bu { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 10px; align-items: start; padding: 8px 10px; border: 1px solid var(--line); border-left: 4px solid var(--verdigris); border-radius: 4px; background: var(--bg); }
+.bu.building { border-left-color: var(--warn); }
+.bu .d { grid-column: 1 / -1; font-size: 14px; color: var(--muted); }
+.lvtable { width: 100%; border-collapse: collapse; font-size: 14px; }
+.lvtable th, .lvtable td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.lvtable th { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.lvtable tr.cur td { background: var(--sunk); }
+.tablewrap { overflow-x: auto; }
+fieldset.radios { border: 0; margin: 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; }
+fieldset.radios label { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; min-height: 36px; border: 1px solid var(--line); border-radius: 4px; background: var(--sunk); cursor: pointer; }
+fieldset.radios label:has(input:checked) { border-color: var(--verdigris); background: var(--bg); font-weight: 700; }
+fieldset.radios input { accent-color: var(--verdigris); margin: 0; }
+.teststrip { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 14px; border-radius: 6px; background: repeating-linear-gradient(135deg, #f2c94c 0 14px, #e9b93a 14px 28px); color: #1b1b1b; font-size: 15px; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+.teststrip[hidden] { display: none; }
+.teststrip span { flex: 1 1 260px; }
+.teststrip .ghost { background: #fff; color: #1b1b1b; border-color: #1b1b1b; }
+body.test-mode #testBtn { display: none; }
+#mogged { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; text-align: center; padding: 16px; animation: mog .5s steps(1) infinite; }
+#mogged[hidden] { display: none; }
+#mogged b { display: block; font-family: "Roboto Condensed", sans-serif; font-size: clamp(36px, 10vw, 110px); line-height: 1; letter-spacing: .02em; animation: mogshake .12s infinite; }
+#mogged span { display: block; margin-top: 14px; font-size: clamp(16px, 3vw, 24px); font-weight: 700; }
+@keyframes mog { 0% { background: #c53131; color: #fff; } 50% { background: #111; color: #f2c94c; } }
+@keyframes mogshake { 0%, 100% { transform: translate(0, 0) rotate(-2deg); } 50% { transform: translate(4px, -3px) rotate(2deg); } }
+@media (prefers-reduced-motion: reduce) { #mogged, #mogged b { animation: none; } #mogged { background: #c53131; color: #fff; } }
+.statuswrap { display: grid; gap: 4px; }
+.statuswrap .flabel { font-family: "Roboto Condensed", sans-serif; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+fieldset.statusrow label { padding: 4px 10px; min-height: 32px; font-size: 14px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.namerow { display: flex; align-items: center; gap: 10px; }
+.namerow h1 { flex: 1; min-width: 0; }
+.diagram { margin-bottom: 20px; }
+.diagram .scroll { overflow-x: auto; }
+.diagram svg { display: block; width: 100%; min-width: 620px; height: auto; }
+.diagram text { font-family: var(--body); pointer-events: none; }
+.diagram .hit { cursor: pointer; }
+.diagram .hit:hover rect, .diagram .hit:focus rect, .diagram .hit:hover ellipse, .diagram .hit:focus ellipse { stroke: var(--brass); stroke-width: 3; }
+.diagram .hit:focus { outline: none; }
+.diagram .sel rect, .diagram .sel ellipse { stroke: var(--brass) !important; stroke-width: 3.5 !important; }
+.roominfo { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 6px; }
+.roominfo h3 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 22px; }
+.roominfo p { margin: 0; max-width: 80ch; }
+.intro p { margin: 0; }
+ol.steps { margin: 0; padding-left: 22px; display: grid; gap: 6px; max-width: 80ch; }
+.facdesc { font-size: 14px; color: var(--muted); }
+.fguide { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px 24px; margin-top: 6px; }
+.fguide div { font-size: 15px; }
+.fguide b { display: inline; margin-right: 6px; }
+.fguide > div { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.fguide > div > div { margin-top: 3px; }
+.gtag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); vertical-align: 2px; }
+.gtag.ok { border-color: var(--ok); color: var(--ok); } .gtag.avail { border-color: var(--verdigris); color: var(--verdigris); } .gtag.warn { border-color: var(--warn); color: var(--warn); }
+.notice { font-size: 14px; padding: 8px 10px; border-radius: 4px; background: var(--sunk); border-left: 3px solid var(--warn); }
+.gate { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: grid; place-items: center; padding: 16px; overflow-y: auto; }
+.gate[hidden] { display: none; }
+.gatebox { width: 100%; max-width: 520px; background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--verdigris); border-radius: 6px; padding: 24px; display: grid; gap: 14px; }
+.gatebox h2 { font-size: 34px; }
+.gatepcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.gatepcs button { min-height: 56px; font-size: 18px; font-weight: 700; background: var(--bg); }
+.gatepcs button:hover { border-color: var(--verdigris); color: var(--verdigris); }
+.dmform { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.dmform input { flex: 1 1 180px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
+.gate summary { cursor: pointer; color: var(--muted); font-weight: 700; }
+.role-player .dm-only { display: none !important; }
+input.val[type=number] { width: 64px; min-height: 36px; padding: 4px 2px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); -moz-appearance: textfield; }
+input.val[type=number]::-webkit-inner-spin-button, input.val[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.reqs { display: grid; gap: 6px; margin: 4px 0 8px; }
+.req { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
+.req .x { flex: 1 1 200px; }
+.req.declined .x { text-decoration: line-through; color: var(--muted); }
+.reqacts { display: flex; gap: 6px; }
+.desk { margin-bottom: 20px; }
+.deskgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+@media (max-width: 820px) { .deskgrid { grid-template-columns: minmax(0, 1fr); } }
+.deskcol { display: grid; gap: 8px; align-content: start; }
+.desklist { display: grid; gap: 6px; }
+.dk { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 4px; background: var(--bg); }
+.dk .x { flex: 1 1 220px; min-width: 0; }
+.dk.warn { border-left-color: var(--warn); } .dk.hot { border-left-color: var(--verdigris); } .dk.ok { border-left-color: var(--ok); }
+.dk .res { flex-basis: 100%; font-size: 14px; color: var(--muted); }
+details.spell { border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; background: var(--bg); }
+details.spell summary { cursor: pointer; font-weight: 700; color: var(--verdigris); }
+details.spell p { margin: 6px 0 0; }
+.shortlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.shortlist li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: 4px; background: var(--bg); }
+.shortlist li .x { flex: 1; }
+.shortlist li.auto { border-left-color: var(--danger); }
+.role-dm .player-only, body:not(.role-player) .player-only { display: none !important; }
+.pc.other .facdesc { opacity: .85; }
+.whochip { font-weight: 700; }
+</style>
+</head>
+<body style="margin:0">
+
+
+<div id="gate" class="gate" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+  <div class="gatebox">
+    <div class="eyebrow">The Jobseekers' Bastion · drawn by Grimbo</div>
+    <h2 id="gateTitle">Who are you?</h2>
+    <p class="hint" style="margin:0">Pick your PC to climb aboard. You'll be able to set up and give orders to your own facilities. You can switch PC any time from the top of the page.</p>
+    <div class="gatepcs" id="gatePcs"></div>
+    <details id="dmBox"><summary>I'm the DM</summary>
+      <form id="dmForm" class="dmform"><input type="password" id="dmPass" autocomplete="current-password" aria-label="DM password" placeholder="DM password"><button class="primary" type="submit">Enter</button></form>
+      <div id="dmErr" class="hint" aria-live="polite"></div>
+      <div id="mogged" hidden aria-live="assertive"><div><b>GET PASSWORD MOGGED</b><span>Nice try. The DM sees all.</span></div></div>
+    </details>
+  </div>
+</div>
+
+<div class="wrap">
+  <header class="top">
+    <div style="flex:1 1 540px;min-width:0">
+      <div class="eyebrow">The Jobseekers' Bastion · drawn by Grimbo</div>
+      <div class="namerow"><h1><input id="wagonName" type="text" aria-label="Wagon name" value="The Wandering Bastion"></h1><button id="renameBtn" class="ghost" title="Give the wagon a new name">Rename</button></div>
+    </div>
+    <div class="turnbox">
+      <button id="whoBtn" class="ghost whochip" title="Switch PC">Who are you?</button>
+      <div class="turn"><span class="eyebrow">Wagon level</span><b id="wlNum">1</b></div>
+      <div class="turn"><span class="eyebrow">Party level</span><b id="lvlNum">9</b></div>
+      <div class="turn"><span class="eyebrow">Bastion turn</span><b id="turnNum">1</b></div>
+      <button id="advanceBtn" class="primary dm-only" title="One Bastion turn is 7 days">Next turn</button>
+    </div>
+  </header>
+
+  <div class="viewbar">
+    <fieldset class="radios" id="viewRadios"><legend class="sr">Page view</legend>
+      <label><input type="radio" name="view" id="view-use" value="use"> On the road</label>
+      <label><input type="radio" name="view" id="view-manage" value="manage"> Build &amp; upgrade</label>
+    </fieldset>
+    <span class="hint" id="viewHint"></span>
+    <button id="introShow" class="ghost manage-only" hidden>Show the starter guide</button>
+    <button id="testBtn" class="ghost" style="margin-left:auto" title="Try anything without changing the real wagon">Test mode</button>
+    <button id="themeBtn" class="ghost" aria-label="Switch between light and dark mode">Dark mode</button>
+  </div>
+  <div id="testStrip" class="teststrip" hidden><b>Test mode.</b> <span>You're playing with a copy of the wagon. Nothing you do here is saved or seen by anyone else.</span> <button id="testReset" class="ghost">Start the copy again</button> <button id="testLeave" class="primary">Leave test mode</button></div>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <section class="panel dm-only desk" id="dmDesk" aria-labelledby="h-desk">
+    <div class="phead"><h2 id="h-desk">DM desk</h2><span class="hint">Only shows when you're signed in as DM</span></div>
+    <div class="deskgrid">
+      <div class="deskcol">
+        <div class="label">Bastion events this turn</div>
+        <div id="deskEvents" class="desklist"></div>
+        <div class="row" style="justify-content:flex-start;gap:8px"><label class="hint" style="display:flex;gap:6px;align-items:center">Rolled it yourself? <input id="deskRollNum" type="number" min="1" max="100" inputmode="numeric" placeholder="1-100" style="width:84px"></label><button id="deskRollAny" class="ghost">Roll an event anyway</button></div>
+        <div class="hint">Event results stay on this desk. Players never see them, so tell them yourself.</div>
+        <div class="label">Event history</div>
+        <div id="deskHistory" class="desklist"></div>
+      </div>
+      <div class="deskcol">
+        <div class="label">Orders to resolve</div>
+        <div id="deskOrders" class="desklist"></div>
+        <div class="label">Requests waiting</div>
+        <div id="deskReqs" class="desklist"></div>
+        <div class="label">Building and restocking</div>
+        <div id="deskBuild" class="desklist"></div>
+        <div class="label">Password mogged</div>
+        <div id="deskMogs" class="desklist"></div>
+        <label class="label" for="dmNotes">DM notes</label>
+        <textarea id="dmNotes" placeholder="Hooks, who owes what, events to spring next turn... Players don't see this panel."></textarea>
+      </div>
+    </div>
+  </section>
+  <div class="saving" id="saving" aria-live="polite"></div>
+
+  <section class="panel intro manage-only" aria-labelledby="h-intro">
+    <div class="phead"><h2 id="h-intro">New to the wagon? Start here</h2><span class="row" style="gap:12px;margin:0"><a href="#rules" class="hint">Full rules at the bottom</a><button id="introHide" class="ghost">Got it, hide this</button></span></div>
+    <div class="introgrid">
+    <p>The wagon is The Jobseekers' <b>Bastion</b>: a home base you build up over the campaign. Inside, it's bigger than it looks. Each of you owns rooms called <b>special facilities</b>: one each to start, more as the wagon levels up (a Garden, a Library, a Stable...). Staff who live in the wagon, called <b>hirelings</b>, run them while you adventure, and they make things, earn gold or dig up information for you.</p>
+    <ol class="steps">
+      <li><b>Every 7 days of in-game time is one Bastion turn.</b> The DM tells you when a new turn starts, and someone presses <i>Next turn</i>.</li>
+      <li><b>At the start of a turn, give each of your facilities one order.</b> Pick it from the drop-down on your facility card, and write what you want in "Order details" (for example "research the sky dwarves" or "sell the troll hides").</li>
+      <li><b>At the end of the turn, the DM tells you what you got.</b> Pressing Next turn marks every working facility "Ready to collect". Note what you got in the Bastion notes, then give a new order.</li>
+      <li><b>Stopping in a town matters.</b> Trade and Recruit orders need the wagon to spend a day in a settlement that turn. Pick "In a settlement" when you do.</li>
+    </ol>
+    </div>
+  </section>
+
+  <section class="panel diagram" aria-labelledby="h-diag">
+    <div class="phead"><h2 id="h-diag">Inside the wagon</h2><span class="hint">Tap a room to read about it</span></div>
+    <div class="diagwrap">
+    <div class="scroll"><svg id="diagram" aria-label="Diagram of the wagon, its rooms, weapons and upgrades. Select one to read about it."></svg></div>
+    <div class="roominfo" id="roomInfo" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="panel facpanel" aria-labelledby="h-fac">
+    <div class="phead"><h2 id="h-fac">Special facilities</h2><span class="hint" id="capHint"></span></div>
+    <div id="pcList" style="display:grid;gap:14px"></div>
+  </section>
+
+  <div class="grid">
+    <div class="col">
+      <section class="panel" aria-labelledby="h-wagon">
+        <div class="phead"><h2 id="h-wagon">This turn</h2><span class="hint">One turn = 7 in-game days. Set these at the start of each turn.</span></div>
+        <label class="label" for="location">Current location</label>
+        <input id="location" type="text" placeholder="Where is the wagon right now?">
+        <div class="row">
+          <div><div class="label">Settlement stop</div><span class="hint">Needed for Trade and Recruit orders</span></div>
+          <fieldset class="radios" id="townRadios"><legend class="sr">Where is the wagon this turn?</legend>
+            <label><input type="radio" name="town" id="townNo" value="road" checked> On the road</label>
+            <label><input type="radio" name="town" id="townYes" value="town"> In a settlement</label>
+          </fieldset>
+        </div>
+        <div id="eventNote" class="notice" hidden></div>
+      </section>
+      <section class="panel" aria-labelledby="h-mode">
+        <div class="phead"><h2 id="h-mode">Right now</h2><span class="hint">Pick what the wagon is doing</span><button id="restBtn" class="ghost" style="margin-left:auto" title="Tiny Hut ready again, Tired or Exhausted Grimbo back to Fresh">Long rest</button></div>
+        <fieldset class="radios" id="modeRadios"><legend class="sr">What is the wagon doing?</legend>
+          <label><input type="radio" name="mode" id="mode-travel" value="travel" checked> Travelling</label>
+          <label><input type="radio" name="mode" id="mode-camp" value="camp"> Camped</label>
+          <label><input type="radio" name="mode" id="mode-battle" value="battle"> In battle</label>
+        </fieldset>
+        <div id="modeBody" style="display:grid;gap:10px"></div>
+      </section>
+      <section class="panel" aria-labelledby="h-def">
+        <div class="phead"><h2 id="h-def">Defences</h2></div>
+        <p class="hint" style="margin:0" id="defLocked">Defenders unlock when a PC builds a Barracks. Until then, a raid on the wagon (a Bastion event) shuts down one facility for a turn.</p>
+        <p class="hint" style="margin:0" id="defIntro">Defenders are guards living in the wagon. If the wagon is raided while you're busy, they fight it off, and some may die. With none, a facility gets wrecked for a turn.</p>
+        <div class="statrow">
+          <div class="stat" id="defStat"><span class="label">Bastion defenders</span>
+            <span class="counter"><button id="defDown" aria-label="One fewer defender">−</button><input type="number" class="val" id="defVal" min="0" value="0" aria-label="Bastion defenders"><button id="defUp" aria-label="One more defender">+</button></span>
+            <span class="hint" id="defHint">Recruited by a Barracks</span></div>
+        </div>
+        <div class="row" id="armoryRow">
+          <div><div class="label">Armory stocked</div><span class="hint">Defenders are harder to kill. Stocking costs 100 gp + 100 gp per defender.</span></div>
+          <button id="armoryBtn" class="toggle" aria-pressed="false">Not stocked</button>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="h-grimbo">
+        <div class="phead"><h2 id="h-grimbo">Grimbo</h2><span class="hint">Jahul's old mount, now a beast of burden</span></div>
+        <div class="chips" id="grimboChips"></div>
+        <div class="notice" id="grimboEffect" style="border-left-color:var(--verdigris)"></div>
+        <label class="label" for="grimboNotes">Harness, barding &amp; quirks</label>
+        <textarea id="grimboNotes" placeholder="Upgrades, injuries, favourite snacks, grudges..."></textarea>
+      </section>
+      <section class="panel" aria-labelledby="h-log">
+        <div class="phead"><h2 id="h-log">Bastion notes</h2><span class="hint">Newest first</span></div>
+        <form class="logform" id="logForm">
+          <input id="logText" type="text" placeholder="e.g. Library turned up the sky-port's location" aria-label="New log entry" maxlength="400">
+          <button type="submit" class="primary">Log it</button>
+        </form>
+        <ol class="log" id="logList"></ol>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="panel manage-only" aria-labelledby="h-up">
+        <div class="phead"><h2 id="h-up">Wagon level</h2><span class="hint" id="upHint"></span></div>
+        <div id="upNow"></div>
+        <div id="upNext" class="notice" style="border-left-color:var(--brass)"></div>
+        <div class="row" style="justify-content:flex-end"><button id="upBtn" class="primary">Level up the wagon</button></div>
+      </section>
+      <section class="panel manage-only" aria-labelledby="h-bu">
+        <div class="phead"><h2 id="h-bu">Battle upgrades</h2><span class="hint" id="buHint"></span></div>
+        <div id="buList" style="display:grid;gap:8px"></div>
+        <label class="label" for="buPick"><span class="dm-only">Add an upgrade</span><span class="player-only">Request an upgrade</span></label>
+        <select id="buPick"></select>
+        <div class="hint" id="buDesc"></div>
+        <div class="row" style="justify-content:flex-end"><button id="buAdd" class="primary">Pay and start work</button></div>
+      </section>
+      <section class="panel" aria-labelledby="h-gun">
+        <div class="phead"><h2 id="h-gun">Roof ballista</h2><span class="hint">Mounted on the wagon's roof</span></div>
+        <div class="statrow">
+          <div class="stat"><span class="label">Ballista HP (of 50)</span><span class="hint repairCost">Repairs 5 gp per HP</span>
+            <span class="counter"><button id="bhDown" aria-label="Ballista loses 1 HP">−</button><input type="number" class="val" id="bhVal" min="0" value="50" aria-label="Ballista HP"><button id="bhUp" aria-label="Repair ballista 1 HP">+</button></span></div>
+          <div class="stat"><span class="label">Bolts</span><span class="hint">5 gp each</span>
+            <span class="counter"><button id="boltDown" aria-label="Use a bolt">−</button><input type="number" class="val" id="boltVal" min="0" value="20" aria-label="Bolts"><button id="boltUp" aria-label="Add a bolt">+</button></span></div>
+          <div class="stat"><span class="label" id="whLabel">Wagon HP (of 80)</span><span class="hint repairCost">Repairs 5 gp per HP</span>
+            <span class="counter"><button id="whDown" aria-label="Wagon loses 1 HP">−</button><input type="number" class="val" id="whVal" min="0" value="80" aria-label="Wagon HP"><button id="whUp" aria-label="Repair wagon 1 HP">+</button></span></div>
+        </div>
+        <div class="hint">Bolt: ranged attack with the gunner's Dex modifier + proficiency, range 120/480 ft, 3d10 piercing. Load as a bonus action, fire as an action. Full rules at the bottom.</div>
+        <label class="label" for="specialBolts">Special bolts</label>
+        <input id="specialBolts" type="text" placeholder="e.g. 2 harpoon bolts, 1 fire bolt">
+      </section>
+      <section class="panel manage-only" aria-labelledby="h-basic">
+        <div class="phead"><h2 id="h-basic">Basic rooms</h2><span class="hint">Shared by everyone</span></div>
+        <div class="basics" id="basics"></div>
+        <button id="addBasic" class="dm-only">Add a basic room</button>
+      </section>
+      <section class="panel" aria-labelledby="h-short">
+        <div class="phead"><h2 id="h-short">Stocktake</h2><span class="hint">What the wagon needs restocking</span></div>
+        <ul class="shortlist" id="shortList"></ul>
+        <form class="logform" id="shortForm">
+          <input id="shortText" type="text" placeholder="e.g. Grimbo's feed, lamp oil, bandages" aria-label="Something the wagon is short on" maxlength="120">
+          <button type="submit">Add</button>
+        </form>
+      </section>
+    </div>
+  </div>
+
+  <section class="rules" id="rules" aria-labelledby="h-rules">
+    <div class="phead"><h2 id="h-rules">Wagon rules</h2><button id="rulesToggle" class="ghost" aria-expanded="true" aria-controls="rules">Collapse</button></div>
+    <div class="rgrid">
+      <div>
+        <h3>A shared Bastion</h3>
+        <ul>
+          <li>The wagon is one Bastion shared by The Jobseekers, all five PCs. Inside it is bigger than outside, so everyone's rooms fit.</li>
+          <li>The wagon is smaller and weaker than a full Bastion because it travels. Each PC starts with <b>one special facility</b>, and gets more as the wagon levels up (see Wagon levels). Filling a slot is free and instant: you pay when the wagon levels up, not for the facility itself. That goes for your first facility too.</li>
+          <li>Facilities don't craft items. That's Barnaby's job, so crafting rooms like the Smithy aren't on the list. The one exception is Barnaby's <b>Workshop</b>: only he can take it, it uses one of his slots, and it makes him better at his job (cheaper, faster repairs and quicker crafting) instead of making things itself.</li>
+          <li>When your character levels up, you may swap one of your facilities for another.</li>
+          <li>You can only pick facilities of your level or lower, and never the same one twice yourself. Two PCs can each own the same kind.</li>
+          <li>Some facilities need the right training (for example Arcane Study needs an arcane focus or tool as a spellcasting focus; Sanctuary and Sacristy need a holy symbol or druidic focus). Check the Guide for each one.</li>
+        </ul>
+        <h3>Bastion turns</h3>
+        <ul>
+          <li>One Bastion turn is 7 days of in-game time, on the road or not. The DM says when a turn starts.</li>
+          <li>At the start of a turn, give each of your facilities one order. Results arrive at the end of the turn.</li>
+          <li><b>Road rule:</b> Trade and Recruit orders only work if the wagon stops in a settlement for at least a day that turn. Pick "In a settlement" under This turn when you do.</li>
+          <li>If all of your facilities are on Maintain, the DM rolls once for you on the Bastion Events table.</li>
+        </ul>
+        <h3>Living in your Bastion</h3>
+        <ul>
+          <li>A normal Bastion stays at home while you adventure. Yours comes with you, so its comforts are limited: any benefit you get from resting in a facility (such as the Training Area's boost) works <b>once per Bastion turn</b> for each PC, not every rest.</li>
+          <li>A Teleportation Circle in the wagon works only while the wagon is stopped. Outsiders can't use it to find you unless you give them its sigil.</li>
+        </ul>
+        <h3>Orders</h3>
+        <ul>
+          <li><b>Harvest:</b> gather a product (Garden, Greenhouse).</li>
+          <li><b>Research:</b> learn lore or find things (Library, Trophy Room).</li>
+          <li><b>Trade:</b> buy, sell or stock (Storehouse, Armory, Stable, Gaming Hall). Needs a settlement.</li>
+          <li><b>Recruit:</b> hire people (Barracks, Teleportation Circle). Needs a settlement.</li>
+          <li><b>Empower:</b> gain a lasting benefit (Training Area, Theater).</li>
+          <li><b>Maintain:</b> the facility does upkeep instead.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Basic rooms</h3>
+        <ul>
+          <li>The wagon starts with two free basic rooms, one Cramped and one Roomy. Types: Bedroom, Courtyard, Dining Room, Kitchen, Parlor, Storage, Washroom.</li>
+          <li>New room: Cramped 500 gp and 20 days, Roomy 1,000 gp and 45 days, Vast 3,000 gp and 125 days.</li>
+          <li>Enlarge: Cramped to Roomy 500 gp and 25 days, Roomy to Vast 2,000 gp and 80 days.</li>
+          <li>Pay for everything from the party's gold in D&amp;D Beyond. The DM may accept salvage instead, at a value they set.</li>
+        </ul>
+        <h3>Defenders</h3>
+        <ul>
+          <li>Bastion defenders are recruited with the Barracks' Recruit order. A stocked Armory makes them harder to kill: stocking it is a Trade order costing 100 gp plus 100 gp per defender.</li>
+          <li>The Barracks' Recruit order brings in up to 4 defenders, free (needs a settlement stop). The Barracks holds 12.</li>
+          <li>When the wagon is attacked (a Bastion event), the DM rolls 6d6, or 6d8 if the Armory is stocked. Each 1 is a defender killed. With no defenders, one facility shuts down for a turn.</li>
+        </ul>
+        <h3>Bastion events</h3>
+        <p>When the DM rolls an event (d100), roughly half the time all is well. Otherwise it can be an attack, criminal or lost hirelings, a special opportunity, friendly visitors, a guest, a magical discovery, refugees, a request for aid, or treasure.</p>
+        <h3>Words you'll see</h3>
+        <ul>
+          <li><b>Special facility:</b> a room that does a job and takes orders. Each PC owns their own.</li>
+          <li><b>Basic room:</b> a shared everyday room (kitchen, bunks). It takes no orders.</li>
+          <li><b>Hirelings:</b> staff who come with each special facility, live in the wagon and carry out its orders. There's no gold upkeep for them or their facility: the wagon feeds and pays them. They aren't fighters, so they can't be defenders and don't join you on adventures. If a facility is lost or swapped, its hirelings go with it. A "lost hirelings" event means that facility can't take an order next turn. Name yours on your facility card.</li>
+          <li><b>Defenders:</b> guards who protect the wagon from raids.</li>
+          <li><b>Renaming the wagon:</b> press Rename at the top, type the new name and press Enter.</li>
+          <li><b>Bastion turn:</b> 7 in-game days, the time an order takes.</li>
+        </ul>
+        <h3>Roof ballista</h3>
+        <ul>
+          <li>Large object, AC 15, 50 HP, immune to poison and psychic damage.</li>
+          <li><b>Load:</b> bonus action. <b>Fire:</b> action, ranged attack using the gunner's Dexterity modifier + proficiency bonus, range 120/480 ft, hit 16 (3d10) piercing.</li>
+          <li>One crew member can load and fire each round. Biter counts as crew.</li>
+          <li>Bolts cost 5 gp each in a settlement. Barnaby can make special bolts: <b>harpoon</b> (target Large or smaller makes a DC 15 Strength save or is pulled 20 ft toward the wagon and grappled), <b>fire</b> (extra 2d6 fire).</li>
+        </ul>
+        <h3>The wagon in a fight</h3>
+        <ul>
+          <li>Huge object, immune to poison and psychic damage. AC, HP and damage threshold depend on wagon level (see the Upgrade guide).</li>
+          <li><b>Damage threshold:</b> the wagon shrugs off small hits. Any single hit that deals less damage than its threshold does nothing at all. A hit that meets or beats the threshold deals its full damage. So at threshold 5, a 4-damage arrow bounces off but a 9-damage axe blow takes 9 HP.</li>
+          <li>At 0 HP it can't move and the interior seals shut until someone spends a day and 200 gp getting it moving again.</li>
+          <li><b>Repairs:</b> 5 gp per HP restored, for the wagon and the ballista (half that, on a short rest, if Barnaby has his Workshop). Repairs happen during a long rest, by anyone with carpenter's or smith's tools (Barnaby, or hired help in a settlement). The Stocktake list adds up what's owed.</li>
+          <li>Grimbo pulls it at 30 ft per round in combat, normal travel pace overland.</li>
+        </ul>
+        <h3>Grimbo's condition</h3>
+        <ul>
+          <li><b>Fresh:</b> normal. Pulls the wagon at any travel pace, 30 ft per round in combat.</li>
+          <li><b>Tired:</b> normal or slow travel pace only. Pushing a fast pace makes him Exhausted. A long rest makes him Fresh.</li>
+          <li><b>Hurt:</b> below half his HP. His speed is halved, on the road and in combat, until he's healed. A Stable can patch him up during the turn.</li>
+          <li><b>Exhausted:</b> won't pull the wagon until he finishes a long rest. The party moves it themselves or waits.</li>
+          <li><b>Grumpy:</b> before he moves each day, someone passes a DC 12 Wisdom (Animal Handling) check or bribes him with a good meal from the kitchen. A failed check costs an hour.</li>
+        </ul>
+        <h3>Leomund's Tiny Hut</h3>
+        <ul>
+          <li>Only while camped. Takes 10 minutes to raise (1 minute from wagon level 4), lasts 8 hours, once per long rest.</li>
+          <li><b>Long rest button</b> (under Right now): press it when the party finishes a long rest. The Tiny Hut is ready again, and a Tired or Exhausted Grimbo is Fresh. Hurt and Grumpy stay until dealt with, and wagon damage still needs paid repairs.</li>
+          <li>The wagon casts Leomund's Tiny Hut on itself, enlarged: a 30-ft radius that covers the wagon and Grimbo. Nothing outside can see in. Creatures and objects can't pass through unless you allow them, and spells can't reach in through it.</li>
+          <li>Set the "Right now" box to Camped to raise it. Battle mode shows the wagon's combat stats and every finished weapon and upgrade.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="row manage-only dm-only" style="justify-content:flex-start;margin-top:8px"><label class="label" for="lvlInput">Party level</label><span id="lvlSlot"></span></div>
+  </section>
+
+  <section class="rules" id="guide" aria-labelledby="h-guide">
+    <div class="phead"><h2 id="h-guide">Upgrade guide</h2><button id="guideToggle" class="ghost" aria-expanded="true">Collapse</button></div>
+    <p class="hint" style="margin:0">Everything the wagon and your PCs can grow into, and what each step needs. Green tags are done, red tags are available now, and grey tags say what's still needed.</p>
+    <h3>Wagon levels</h3>
+    <p>The wagon levels up when the party pays for it and brings what it needs, or when the DM gives it as a quest reward. Work takes the listed number of Bastion turns. All facilities keep running meanwhile. Benefits add up as you go.</p>
+    <div id="levelTable"></div>
+    <div class="gstack">
+      <div>
+        <h3>Special facilities</h3>
+        <p>Each PC picks from this list as they gain facility slots. Filling a slot is free; slots come from wagon levels. Your DM has the exact details of what each one produces.</p>
+        <div class="fguide" id="fguide"></div>
+      </div>
+      <div>
+        <h3>Battle and team upgrades</h3>
+        <p>Weapons need a weapon mount: 1 at wagon level 1, 2 from level 3, 3 from level 5. Every other upgrade takes a battle upgrade slot: one per wagon level. Upgrades for Grimbo's team (harness, barding, extra draft beasts) don't use a slot, but extra beasts have to be found and tamed in play first. Pay from the party's gold in D&amp;D Beyond, then press the button to start work. It finishes after the listed turns. Save DCs are fixed and don't use anyone's stats.</p>
+        <div class="fguide" id="buGuide"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const PCS = ["Ashka", "Barnaby", "Bloder", "Halgryn", "Kwii Gon"];
+  const FAC = { "Armory": [5, ["Trade"]], "Barracks": [5, ["Recruit"]], "Garden": [5, ["Harvest"]],
+    "Library": [5, ["Research"]], "Storehouse": [5, ["Trade"]], "Workshop": [5, ["Assist"]],
+    "Gaming Hall": [9, ["Trade"]], "Greenhouse": [9, ["Harvest"]], "Stable": [9, ["Trade"]], "Teleportation Circle": [9, ["Recruit"]], "Theater": [9, ["Empower"]],
+    "Training Area": [9, ["Empower"]], "Trophy Room": [9, ["Research"]],
+    "Archive": [13, ["Research"]], "Meditation Chamber": [13, ["Empower"]], "Menagerie": [13, ["Recruit"]], "Observatory": [13, ["Empower"]],
+    "Pub": [13, ["Research"]], "Reliquary": [13, ["Harvest"]],
+    "Demiplane": [17, ["Empower"]], "Guildhall": [17, ["Recruit"]], "Sanctum": [17, ["Empower"]], "War Room": [17, ["Recruit"]]
+  };
+  const ORDER_DESC = {
+    Harvest: "your hirelings gather this facility's product.",
+    Research: "your hirelings dig up information on a topic you name.",
+    Assist: "the assistants help Barnaby with his own crafting this turn. Any crafting he does goes twice as fast.",
+    Trade: "your hirelings buy and sell. Needs a settlement stop.",
+    Recruit: "your hirelings bring in new people. Needs a settlement stop.",
+    Empower: "the facility gives you a lasting boost for the next turn.",
+    Maintain: "upkeep only. If all your facilities do this, the DM rolls a Bastion event for you."
+  };
+  const DESC = {
+    "Armory": "Weapon racks for your defenders. Trade to stock it with gear (costs gold) so defenders are harder to kill.",
+    "Barracks": "Bunks for guards. Recruit Bastion defenders for free each turn.",
+    "Garden": "A garden of one type you pick: Decorative, Food, Herb or Poison. Harvest gives a set yield each turn. Switching type means replanting.",
+    "Library": "Books and maps. Research a topic and learn useful facts about it.",
+    "Workshop": "Barnaby only. A fitted bench with three assistants. It doesn't make anything itself, but while the wagon has it, repairs to the wagon and ballista cost half and can be done on a short rest, and Barnaby's special bolts cost half. Assist: his crafting goes twice as fast that turn.",
+    "Storehouse": "Cargo hold for trade goods. Trade: buy goods in one town and sell them later at a profit.",
+    "Gaming Hall": "Cards, dice and wagers. Trade: run games of chance for gold. Results vary.",
+    "Greenhouse": "Rare and magical plants under glass, kept alive on the road. Harvest gives a Potion of Greater Healing or a rare poison, and its magic plant grows 3 fruits of restoration a day.",
+    "Stable": "Stalls for animals. Grimbo lives here. Trade: buy, raise and sell mounts at a profit.",
+    "Teleportation Circle": "Permanent circle. Recruit a friendly spellcaster to come and help.",
+    "Theater": "Small stage. Empower: put on a show, and the cast gains a bonus die to add to one roll later.",
+    "Training Area": "Practice yard with a trainer. Empower: PCs who train gain a combat or skill benefit.",
+    "Trophy Room": "Your monster heads and relics. Research lore about trophies, or turn up a useful trinket.",
+    "Archive": "Level 13: rare records.", "Meditation Chamber": "Level 13.", "Menagerie": "Level 13: exotic creatures.",
+    "Observatory": "Level 13: star charts.", "Pub": "Level 13: a tavern that gathers rumours.", "Reliquary": "Level 13: sacred relics.",
+    "Demiplane": "Level 17.", "Guildhall": "Level 17.", "Sanctum": "Level 17.", "War Room": "Level 17."
+  };
+  const NEEDS_TOWN = ["Trade", "Recruit"];
+  const BASIC_TYPES = ["Bedroom", "Courtyard", "Dining Room", "Kitchen", "Parlor", "Storage", "Washroom"];
+  const SIZES = ["Cramped", "Roomy", "Vast"];
+  const CONDITIONS = ["Fresh", "Tired", "Hurt", "Exhausted", "Grumpy"];
+  const COND_DESC = {
+    Fresh: "Normal. Pulls the wagon at any travel pace, 30 ft per round in combat.",
+    Tired: "Normal or slow travel pace only. Pushing a fast pace makes him Exhausted. A long rest makes him Fresh.",
+    Hurt: "Below half his HP. His speed is halved, on the road and in combat, until he's healed. A Stable can patch him up during the turn.",
+    Exhausted: "Won't pull the wagon until he finishes a long rest. Move it yourselves or wait.",
+    Grumpy: "Before he moves each day: DC 12 Wisdom (Animal Handling), or bribe him with a good meal from the kitchen. A failed check costs an hour."
+  };
+  const STATUSES = [["idle", "Idle"], ["working", "Working"], ["done", "Ready to collect"]];
+  const DEFAULTS = {
+    name: "The Wandering Bastion", turn: 1, level: 9, location: "", town: false, shelter: "packed",
+    defenders: 0, armory: false, grimbo: { condition: "Fresh", notes: "" },
+    basics: [{ name: "Kitchen", size: "Roomy" }, { name: "Bedroom", size: "Cramped" }],
+    wagonHp: 80, wagonLevel: 1, upgrades: [{ id: "ballista", ready: 0 }], ballista: { hp: 50, bolts: 20, special: "" }
+  };
+  const clamp = (v, max, d) => Math.min(max, Math.max(0, num(v, d)));
+  const WLEVELS = [
+    { lv: 1, name: "Wagon", gp: 0, ac: 14, hp: 80, thr: 5, need: 9, slots: 1, cost: "Starting level",
+      perks: ["1 special facility per PC", "1 weapon mount (the ballista)", "1 battle upgrade", "Leomund's Tiny Hut", "Kitchen and Bedroom"] },
+    { lv: 2, name: "Reinforced Wagon", gp: 1500, ac: 15, hp: 100, thr: 10, need: 9, slots: 1, cost: "1,500 gp and 1 turn of work",
+      perks: ["+1 battle upgrade (every level adds one)", "A free Cramped basic room", "Armoured harness: Grimbo gets +2 AC"] },
+    { lv: 3, name: "War Wagon", gp: 4000, ac: 15, hp: 120, thr: 10, need: 10, slots: 2, cost: "4,000 gp, 2 turns of work, and a rare material",
+      perks: ["2 special facilities per PC", "Second weapon mount"] },
+    { lv: 4, name: "Wandering Bastion", gp: 8000, ac: 16, hp: 150, thr: 10, need: 11, slots: 2, cost: "8,000 gp, 3 turns of work, and a quest component",
+      perks: ["Swivel mount: load the ballista as part of the fire action once per round", "Tiny Hut goes up in 1 minute"] },
+    { lv: 5, name: "Moving Keep", gp: 15000, ac: 16, hp: 180, thr: 15, need: 13, slots: 3, cost: "15,000 gp, 4 turns of work, and a quest component",
+      perks: ["3 special facilities per PC", "Third weapon mount"] },
+    { lv: 6, name: "Legend on Wheels", gp: 30000, ac: 17, hp: 220, thr: 15, need: 15, slots: 4, cost: "30,000 gp, 5 turns of work, and a quest component",
+      perks: ["4 special facilities per PC", "Tiny Hut lasts until dismissed"] }
+  ];
+  const UPGRADES = {
+    ballista: { name: "Roof ballista", kind: "weapon", lv: 1, gp: 0, turns: 0, desc: "Load (bonus action), fire (action): Dex + proficiency to hit, range 120/480 ft, 3d10 piercing. AC 15, 50 HP." },
+    spitter: { name: "Fire spitter", kind: "weapon", lv: 3, gp: 1200, turns: 1, desc: "Dwarf-forged flame nozzle. Action: 30-ft cone, DC 14 Dex save, 4d6 fire (half on a success). Recharges on a 5-6." },
+    lobber: { name: "Stone lobber", kind: "weapon", lv: 3, gp: 1500, turns: 2, desc: "Load (action), fire (action) at a point 60 to 300 ft away: 15-ft radius, DC 14 Dex save, 4d10 bludgeoning (half on a success). Can't hit anything within 60 ft." },
+    aether: { name: "Kharadron aether-cannon", kind: "weapon", lv: 4, gp: 2500, turns: 2, extra: "and a special component", desc: "Load (action), fire (action): Dex + proficiency to hit, range 300/1,200 ft, 4d10 force. On a hit, a Large or smaller target is pushed 15 ft." },
+    ram: { name: "Spiked prow", kind: "armour", lv: 1, gp: 600, turns: 1, desc: "If Grimbo pulls the wagon 20 ft straight into a creature, it makes a DC 14 Strength save or takes 3d8 piercing and is knocked prone." },
+    plating: { name: "Iron plating", kind: "armour", lv: 1, gp: 750, turns: 1, desc: "+1 AC for the wagon." },
+    slits: { name: "Firing slits", kind: "armour", lv: 1, gp: 300, turns: 1, desc: "People inside get three-quarters cover and can still attack out." },
+    caltrops: { name: "Caltrop dropper", kind: "armour", lv: 1, gp: 150, turns: 1, desc: "Bonus action: scatter caltrops over a 10-ft square behind the wagon. Refills cost 10 gp." },
+    scythes: { name: "Scythed wheels", kind: "armour", lv: 2, gp: 800, turns: 1, desc: "A creature the wagon passes within 5 ft of makes a DC 13 Dex save or takes 2d8 slashing." },
+    smoke: { name: "Smoke pots", kind: "armour", lv: 2, gp: 400, turns: 1, desc: "Action, once per long rest: 20-ft radius of thick smoke around the wagon (heavily obscured) for 1 minute." },
+    axles: { name: "Reinforced axles", kind: "armour", lv: 2, gp: 600, turns: 1, desc: "Mud and rubble don't slow the wagon, and Grimbo pulls it 10 ft faster while Fresh." },
+    wards: { name: "Warding runes", kind: "armour", lv: 3, gp: 2000, turns: 2, extra: "and a rare material", desc: "Pick a damage type when installed. The wagon and the ballista resist it." },
+    endrin: { name: "Lifting endrin", kind: "armour", lv: 5, gp: 6000, turns: 3, extra: "and a special component", desc: "Once per long rest, the wagon floats for 1 minute: it can cross water or a chasm or rise 30 ft." },
+    harness: { name: "Padded harness", kind: "team", lv: 1, gp: 250, turns: 1, desc: "Grimbo's team upgrade. Once per long rest, Grimbo can pull at a fast pace for a day without getting Tired." },
+    barding: { name: "Grimbo's barding", kind: "team", lv: 2, gp: 1500, turns: 2, desc: "Grimbo's team upgrade. Full plated barding: another +1 AC for Grimbo on top of the armoured harness, and a Hurt Grimbo still pulls at 20 ft in combat instead of 15 ft." },
+    beast2: { name: "Second draft beast", kind: "team", lv: 3, gp: 1000, turns: 1, extra: "and a suitable beast found and tamed", desc: "Grimbo's team upgrade. A second animal pulls beside Grimbo: +10 ft wagon speed in combat, and the wagon keeps moving (at 15 ft) even if Grimbo is Exhausted." },
+    beast3: { name: "Third draft beast", kind: "team", lv: 5, gp: 2500, turns: 1, needs: "beast2", extra: "and another beast found and tamed", desc: "Grimbo's team upgrade. A full team: another +10 ft in combat, and a fast pace no longer makes Grimbo Tired." },
+  };
+  const mountsFor = (w) => (wl(w).lv >= 5 ? 3 : wl(w).lv >= 3 ? 2 : 1);
+  const upSlotsFor = (w) => wl(w).lv;
+  const getUps = (w) => (Array.isArray(w.upgrades) ? w.upgrades : [{ id: "ballista", ready: 0 }]);
+  const wl = (w) => WLEVELS[Math.min(WLEVELS.length, Math.max(1, num(w.wagonLevel, 1))) - 1];
+  const slotsFor = (w) => Math.min(wl(w).slots, capFor(num(w.level, 9)));
+  const capFor = (lvl) => (lvl >= 17 ? 6 : lvl >= 13 ? 5 : lvl >= 9 ? 4 : lvl >= 5 ? 2 : 0);
+
+  const $ = (id) => document.getElementById(id);
+  const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+  function merge(a, b) {
+    const out = { ...a };
+    for (const k in b) out[k] = isObj(b[k]) && isObj(a?.[k]) ? merge(a[k], b[k]) : b[k];
+    return out;
+  }
+  const num = (v, d = 0) => (Number.isFinite(+v) ? Math.round(+v) : d);
+  function h(tag, attrs = {}, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else if (k === "text") el.textContent = v;
+      else if (v === true) el.setAttribute(k, "");
+      else if (v !== false && v != null) el.setAttribute(k, v);
+    }
+    for (const c of kids) if (c != null) el.append(c);
+    return el;
+  }
+
+  let db = null, readOnly = false, exists = false;
+  // Who's aboard. A light lock for the DM: only a SHA-256 hash of the password lives in the page.
+  const DM_HASH = "01fea44c796d0ea2f1412d6aa3b24978118a61bce2937dfc4f25b509fd712b21";
+  let who = "";
+  const isDM = () => who === "DM";
+  let server = merge(DEFAULTS, {});
+  let pending = {}, flushTimer = null, chain = Promise.resolve();
+  let facilities = [], logEntries = [], requests = [], stockItems = [], mogs = [], lastMog = null;
+  const view = () => merge(server, pending);
+
+  function banner(msg, err) { const b = $("banner"); b.textContent = msg || ""; b.hidden = !msg; b.classList.toggle("err", !!err); }
+  function saving(msg) { $("saving").textContent = msg || ""; }
+  function handleWriteError(e) {
+    if (e && e.code === "not_granted") setReadOnly(true);
+    else if (e && e.code === "invalid_argument") banner("That item was just changed or removed by someone else. The page shows the latest version.", true);
+    else if (e && e.code === "quota_exceeded") banner("The wagon's ledger is full. Delete some old log entries to make room.", true);
+    else banner("Couldn't save that change. Check your connection and try again.", true);
+  }
+  function setReadOnly(v) {
+    readOnly = v;
+    if (v) banner("You're viewing the wagon read-only. Reload the page to reconnect.");
+    document.querySelectorAll(".wrap button:not(#whoBtn):not(#introHide):not(#introShow):not(#rulesToggle):not(#themeBtn):not(#guideToggle):not(#testBtn):not(#testReset):not(#testLeave), .wrap input:not([name=view]), .wrap select, .wrap textarea").forEach((el) => { el.disabled = v; });
+  }
+
+  function change(patch) {
+    if (readOnly) return;
+    pending = merge(pending, patch);
+    renderAll();
+    clearTimeout(flushTimer);
+    flushTimer = setTimeout(flush, 600);
+    saving("Saving…");
+  }
+  function flush() {
+    if (!db) { saving("Not connected, changes are only on this screen."); return; }
+    const patch = pending; pending = {};
+    server = merge(server, patch);
+    chain = chain.then(async () => {
+      const ref = db.doc("wagon/main");
+      try {
+        if (exists) await ref.update(patch); else { await ref.set(merge(server, {})); exists = true; }
+        saving("Saved");
+        setTimeout(() => { if ($("saving").textContent === "Saved") saving(""); }, 1500);
+      } catch (e) { saving(""); handleWriteError(e); }
+    });
+  }
+
+  function setVal(id, v) { const el = $(id); if (document.activeElement !== el && el.value !== String(v)) el.value = v; }
+  function toggle(id, on, onText, offText) { const b = $(id); b.setAttribute("aria-pressed", String(on)); b.textContent = on ? onText : offText; }
+
+  function renderWagon() {
+    const w = view();
+    setVal("wagonName", w.name || DEFAULTS.name);
+    $("turnNum").textContent = num(w.turn, 1);
+    $("lvlNum").textContent = num(w.level, 9);
+    setVal("location", w.location || "");
+    $(w.town ? "townYes" : "townNo").checked = true;
+    renderMode(w);
+    toggle("armoryBtn", !!w.armory, "Stocked", "Not stocked");
+    setVal("defVal", Math.max(0, num(w.defenders, 0)));
+    const barracks = facilities.filter((f) => f.data.type === "Barracks").length;
+    $("defHint").textContent = "Barracks recruits them (Recruit order)";
+    $("defLocked").hidden = !!barracks; $("defIntro").hidden = !barracks; $("defStat").hidden = !barracks;
+    $("armoryRow").hidden = !facilities.some((f) => f.data.type === "Armory");
+    const chips = $("grimboChips"); chips.replaceChildren();
+    CONDITIONS.forEach((c) => chips.append(h("button", { class: "chip", "aria-pressed": String(w.grimbo?.condition === c), disabled: readOnly, text: c,
+      onclick: () => change({ grimbo: { condition: c } }) })));
+    $("grimboEffect").textContent = (w.grimbo?.condition || "Fresh") + ": " + (COND_DESC[w.grimbo?.condition] || COND_DESC.Fresh);
+    setVal("grimboNotes", w.grimbo?.notes || "");
+    setVal("bhVal", clamp(w.ballista?.hp, 50, 50));
+    setVal("boltVal", Math.max(0, num(w.ballista?.bolts, 20)));
+    const L = wl(w);
+    setVal("whVal", clamp(w.wagonHp, L.hp, L.hp)); $("whVal").max = L.hp;
+    $("whLabel").textContent = "Wagon HP (of " + L.hp + ")";
+    $("wlNum").textContent = L.lv;
+    renderUpgrade(w);
+    setVal("specialBolts", w.ballista?.special || "");
+    renderBasics();
+  }
+
+  function renderBattle(w) {
+    const ups = getUps(w), turn = num(w.turn, 1), L = wl(w).lv;
+    const weapons = ups.filter((u) => UPGRADES[u.id]?.kind === "weapon").length, armour = ups.filter((u) => UPGRADES[u.id]?.kind === "armour").length;
+    const mounts = mountsFor(w), slots = upSlotsFor(w);
+    $("buHint").textContent = "Weapon mounts " + weapons + "/" + mounts + " · upgrades " + armour + "/" + slots;
+    const list = $("buList"); list.replaceChildren();
+    ups.forEach((u, i) => {
+      const U = UPGRADES[u.id]; if (!U) return;
+      const building = num(u.ready, 0) > turn;
+      const del = h("button", { class: "ghost danger dm-only", disabled: readOnly, text: "Remove" });
+      del.addEventListener("click", () => confirmClick(del, "u" + i, "Remove it?", () => change({ upgrades: ups.filter((_, j) => j !== i) })));
+      list.append(h("div", { class: "bu" + (building ? " building" : "") },
+        h("b", { text: U.name + (U.kind === "weapon" ? " (weapon)" : "") + (building ? " · being built, ready at turn " + u.ready : "") }), del,
+        h("div", { class: "d", text: U.desc })));
+    });
+    const pick = $("buPick"), keep = pick.value; pick.replaceChildren();
+    Object.entries(UPGRADES).forEach(([id, U]) => {
+      if (id === "ballista" && ups.some((u) => u.id === "ballista")) return;
+      const have = ups.some((u) => u.id === id);
+      const full = U.kind === "weapon" ? weapons >= mounts : U.kind === "armour" ? armour >= slots : false;
+      const missing = U.needs && !ups.some((u) => u.id === U.needs) ? UPGRADES[U.needs].name : "";
+      const why = U.lv > L ? "needs wagon level " + U.lv : have ? "installed" : missing ? "needs " + missing : full ? (U.kind === "weapon" ? "no free mount" : "no free slot") : "";
+      pick.append(h("option", { value: id, disabled: !!why, selected: id === keep,
+        text: U.name + " · " + (U.gp ? U.gp.toLocaleString() + " gp" : "free") + (why ? " (" + why + ")" : "") }));
+    });
+    if (!pick.value || pick.selectedOptions[0]?.disabled) { const ok = [...pick.options].find((o) => !o.disabled); if (ok) pick.value = ok.value; }
+    const U = UPGRADES[pick.value], opt = pick.selectedOptions[0];
+    $("buDesc").textContent = U ? U.desc + " Costs " + U.gp.toLocaleString() + " gp" + (U.extra ? " " + U.extra : "") + " and " + U.turns + " turn" + (U.turns === 1 ? "" : "s") + " of work." : "";
+    const btn = $("buAdd"); const can = U && opt && !opt.disabled;
+    btn.disabled = readOnly || !can;
+    if (!armed.get("bu")) btn.textContent = !can ? "Nothing available" : isDM() ? "Paid " + U.gp.toLocaleString() + " gp? Start work" : "Request this upgrade";
+  }
+  $("buPick").addEventListener("change", () => renderBattle(view()));
+  $("buAdd").addEventListener("click", () => {
+    const btn = $("buAdd"), w = view(), id = $("buPick").value, U = UPGRADES[id]; if (!U) return;
+    if (!isDM()) { confirmClick(btn, "bu", "Send the request?", () => { addRequest("upgrade", "Battle upgrade: " + U.name + " (" + U.gp.toLocaleString() + " gp" + (U.extra ? " " + U.extra : "") + ")"); }); return; }
+    confirmClick(btn, "bu", "Click again to confirm", () => {
+      const ready = num(w.turn, 1) + U.turns;
+      change({ upgrades: getUps(w).concat([{ id, ready }]) });
+      addLog("Started building " + U.name + " for " + U.gp + " gp. Ready at turn " + ready + ".");
+    });
+  });
+  function renderUpgrade(w) {
+    renderBattle(w);
+    const L = wl(w), N = WLEVELS[L.lv], plv = num(w.level, 9);
+    $("upHint").textContent = "Level " + L.lv + ": " + L.name;
+    $("upNow").replaceChildren(h("p", { style: "margin:0", text: "AC " + L.ac + ", " + L.hp + " HP, damage threshold " + L.thr + ". " + slotsFor(w) + " special facilit" + (slotsFor(w) === 1 ? "y" : "ies") + " per PC." }));
+    const nx = $("upNext"), btn = $("upBtn");
+    if (!N) { nx.textContent = "The wagon is at its highest level."; btn.hidden = true; return; }
+    btn.hidden = false;
+    const locked = N.need > plv;
+    nx.replaceChildren(h("b", { text: "Next: level " + N.lv + ", " + N.name + ". " }), "Costs " + N.cost + ". Gains: " + N.perks.join(", ") + "." + (locked ? " Needs the party to reach level " + N.need + " (Bastion limit)." : ""));
+    btn.disabled = readOnly || locked;
+    if (!armed.get("up")) btn.textContent = locked ? "Party level too low" : isDM() ? "Paid " + N.gp.toLocaleString() + " gp? Level up" : "Request a level-up";
+  }
+  function renderLevelTable() {
+    const w = view(), cur = wl(w).lv;
+    const t = h("table", { class: "lvtable" }, h("thead", {}, h("tr", {}, h("th", { text: "Level" }), h("th", { text: "Needs" }), h("th", { text: "Cost" }), h("th", { text: "Stats" }), h("th", { text: "Gains" }))));
+    const tb = h("tbody");
+    WLEVELS.forEach((L) => tb.append(h("tr", { class: L.lv === cur ? "cur" : "" },
+      h("td", {}, h("b", { text: L.lv + ". " + L.name })), h("td", { text: L.lv === 1 ? "—" : "Party level " + L.need }), h("td", { text: L.cost }),
+      h("td", { text: "AC " + L.ac + ", " + L.hp + " HP, damage threshold " + L.thr }), h("td", { text: L.perks.join("; ") }))));
+    t.append(tb);
+    $("levelTable").replaceChildren(h("div", { class: "tablewrap" }, t));
+  }
+  const PACES = {
+    slow: ["Slow", "18 miles a day. You can travel stealthily."],
+    normal: ["Normal", "24 miles a day."],
+    fast: ["Fast", "30 miles a day. −5 to passive Perception. A Tired Grimbo becomes Exhausted."]
+  };
+  function radioRow(name, opts, current, onpick) {
+    const fs = h("fieldset", { class: "radios" }, h("legend", { class: "sr", text: name }));
+    opts.forEach(([v, label]) => {
+      const inp = h("input", { type: "radio", name, id: name + "-" + v, value: v, disabled: readOnly });
+      inp.checked = v === current;
+      inp.addEventListener("change", (e) => { if (e.target.checked) onpick(v); });
+      fs.append(h("label", {}, inp, " " + label));
+    });
+    return fs;
+  }
+  function kv(label, text) { return h("div", {}, h("div", { class: "label", text: label }), h("div", { text })); }
+  let hutOpen = false;
+  function renderMode(w) {
+    const mode = ["travel", "camp", "battle"].includes(w.mode) ? w.mode : "travel";
+    $("mode-" + mode).checked = true;
+    const box = $("modeBody"), L = wl(w), cond = w.grimbo?.condition || "Fresh";
+    const focusId = document.activeElement?.id;
+    box.replaceChildren();
+    if (mode === "travel") {
+      const pace = PACES[w.pace] ? w.pace : "normal";
+      const blocked = (cond === "Tired" && pace === "fast") || cond === "Exhausted";
+      box.append(h("div", { class: "label", text: "Travel pace" }),
+        radioRow("pace", Object.entries(PACES).map(([k, v]) => [k, v[0]]), pace, (v) => change({ pace: v })),
+        h("p", { style: "margin:0", text: PACES[pace][1] }),
+        h("p", { class: "hint", style: "margin:0", text: "Grimbo is " + cond + ". " + (COND_DESC[cond] || "") }));
+      if (blocked) box.append(h("div", { class: "notice", text: cond === "Exhausted" ? "Grimbo won't pull until he's had a long rest." : "Fast pace will make Grimbo Exhausted." }));
+    } else if (mode === "camp") {
+      const up = w.shelter === "deployed", used = !!w.domeUsed;
+      const info = h("details", { class: "spell" }, h("summary", { text: "How Leomund's Tiny Hut works" }),
+        h("p", { text: "The wagon's built-in version of the spell, enlarged to cover the wagon and Grimbo in a 30-ft radius. It lasts 8 hours" + (L.lv >= 6 ? " or until dismissed" : "") + " and works once per long rest. Raising it takes " + (L.lv >= 4 ? "1 minute" : "10 minutes") + ", and only while camped." }),
+        h("p", { text: "Nothing outside can see in. Creatures and objects can't pass through unless you allow them, and spells and magical effects can't reach in through it. Anyone inside can see out. The air inside stays dry and comfortable whatever the weather." }));
+      info.open = hutOpen; info.addEventListener("toggle", () => { hutOpen = info.open; });
+      box.append(h("div", { class: "label", text: "Leomund's Tiny Hut" }),
+        (() => { const r = radioRow("dome", [["down", "Hut down"], ["up", "Hut up"]], up ? "up" : "down", (v) => change(v === "up" ? { shelter: "deployed", domeUsed: true } : { shelter: "packed" })); if (used && !up) r.querySelector("#dome-up").disabled = true; return r; })(),
+        h("p", { style: "margin:0", text: up ? "The hut is up and covers the wagon and Grimbo." : "Ready to cast once per long rest." }),
+        info,
+        h("label", { style: "display:flex;gap:8px;align-items:flex-start;cursor:pointer" },
+          (() => { const c = h("input", { type: "checkbox", id: "domeUsed", disabled: readOnly }); c.checked = used; c.addEventListener("change", (e) => change({ domeUsed: e.target.checked })); return c; })(),
+          h("span", { text: "Tiny Hut already used since the last long rest (the Long rest button clears this)" })));
+      if (used && !up) box.append(h("div", { class: "notice", text: "Tiny Hut has been used. It can go up again after a long rest." }));
+    } else {
+      const ups = getUps(w).filter((u) => num(u.ready, 0) <= num(w.turn, 1)).map((u) => UPGRADES[u.id]).filter(Boolean);
+      const plating = ups.some((U) => U === UPGRADES.plating) ? 1 : 0;
+      const beasts = (ups.includes(UPGRADES.beast2) ? 1 : 0) + (ups.includes(UPGRADES.beast3) ? 1 : 0);
+      const base = cond === "Exhausted" ? (beasts ? 15 : 0) : cond === "Hurt" ? (ups.includes(UPGRADES.barding) ? 20 : 15) : ups.includes(UPGRADES.axles) && cond === "Fresh" ? 40 : 30;
+      const speed = base === 0 ? "0 ft (Grimbo won't pull)" : (cond === "Exhausted" ? base : base + beasts * 10) + " ft" + (beasts ? " (team of " + (beasts + 1) + ")" : "");
+      box.append(h("div", { class: "statrow" },
+        kv("Wagon", "AC " + (L.ac + plating) + ", " + clamp(w.wagonHp, L.hp, L.hp) + "/" + L.hp + " HP, damage threshold " + L.thr),
+        kv("Speed", speed),
+        facilities.some((f) => f.data.type === "Barracks") ? kv("Defenders", String(Math.max(0, num(w.defenders, 0)))) : null));
+      box.append(h("div", { class: "label", text: "Weapons and gear in play" }));
+      ups.forEach((U) => box.append(h("div", { class: "bu" }, h("b", { text: U.name + (U.kind === "weapon" ? " (weapon)" : "") }), h("span"), h("div", { class: "d", text: U.desc }))));
+      if (ups.some((U) => U === UPGRADES.ballista)) {
+        const bolts = Math.max(0, num(w.ballista?.bolts, 20)), bhp = clamp(w.ballista?.hp, 50, 50), mhp = L.hp, whp = clamp(w.wagonHp, mhp, mhp);
+        const field = (id, v, max, label, set) => { const i = h("input", { type: "number", class: "val", id, min: "0", max: String(max), value: String(v), "aria-label": label, disabled: readOnly });
+          i.addEventListener("change", (e) => set(clamp(num(e.target.value, v), max, max))); return i; };
+        const btn = (id, text, label, fn, dis) => { const b = h("button", { id, text, "aria-label": label, disabled: readOnly || !!dis }); b.addEventListener("click", fn); return b; };
+        box.append(h("div", { class: "label", text: "Combat tracker" }),
+          h("div", { class: "statrow" },
+            h("div", { class: "stat" }, h("span", { class: "label", text: "Ballista bolts" }), h("span", { class: "hint", text: "5 gp each" }),
+              h("span", { class: "counter" }, btn("bFire", "−", "One fewer bolt", () => change({ ballista: { bolts: Math.max(0, bolts - 1) } }), bolts <= 0), field("bBoltVal", bolts, 999, "Ballista bolts", (n) => change({ ballista: { bolts: n } })), btn("bBoltUp", "+", "One more bolt", () => change({ ballista: { bolts: bolts + 1 } })))),
+            h("div", { class: "stat" }, h("span", { class: "label", text: "Ballista HP (of 50)" }), h("span", { class: "hint", text: repairText() }),
+              h("span", { class: "counter" }, btn("bHpDown", "−", "Ballista loses 1 HP", () => change({ ballista: { hp: clamp(bhp - 1, 50, 50) } })), field("bHpVal", bhp, 50, "Ballista HP", (n) => change({ ballista: { hp: n } })), btn("bHpUp", "+", "Ballista regains 1 HP", () => change({ ballista: { hp: clamp(bhp + 1, 50, 50) } })))),
+            h("div", { class: "stat" }, h("span", { class: "label", text: "Wagon HP (of " + mhp + ")" }), h("span", { class: "hint", text: repairText() }),
+              h("span", { class: "counter" }, btn("bWDown", "−", "Wagon loses 1 HP", () => change({ wagonHp: clamp(whp - 1, mhp, mhp) })), field("bWVal", whp, mhp, "Wagon HP", (n) => change({ wagonHp: n })), btn("bWUp", "+", "Wagon regains 1 HP", () => change({ wagonHp: clamp(whp + 1, mhp, mhp) }))))));
+        if (bolts === 0) box.append(h("div", { class: "notice", text: "Out of bolts. The ballista can't fire until the party restocks." }));
+        if (w.ballista?.special) box.append(h("p", { class: "hint", style: "margin:0", text: "Special bolts: " + w.ballista.special }));
+      }
+      box.append(h("p", { class: "hint", style: "margin:0", text: "At 0 HP the wagon stops and the interior seals until someone spends a day and 200 gp getting it moving. " + repairText() + "." }));
+    }
+    if (focusId && $(focusId)) $(focusId).focus();
+  }
+  function renderBasics() {
+    const w = view(), list = Array.isArray(w.basics) ? w.basics : [];
+    const box = $("basics"); const focusId = document.activeElement?.id; box.replaceChildren();
+    list.forEach((b, i) => {
+      const setAt = (patch) => { const next = list.map((x, j) => (j === i ? { ...x, ...patch } : x)); change({ basics: next }); };
+      const nameSel = h("select", { id: "bn-" + i, "aria-label": "Room type", disabled: readOnly || !isDM(), onchange: (e) => setAt({ name: e.target.value }) });
+      BASIC_TYPES.forEach((t) => nameSel.append(h("option", { value: t, text: t, selected: t === b.name })));
+      const sizeSel = h("select", { id: "bs-" + i, "aria-label": "Room size", disabled: readOnly || !isDM(), onchange: (e) => setAt({ size: e.target.value }) });
+      SIZES.forEach((s) => sizeSel.append(h("option", { value: s, text: s, selected: s === b.size })));
+      const del = h("button", { class: "ghost danger dm-only", "aria-label": "Remove room", disabled: readOnly || list.length <= 1, text: "×" });
+      del.addEventListener("click", () => confirmClick(del, "b" + i, "Sure?", () => change({ basics: list.filter((_, j) => j !== i) })));
+      box.append(h("div", { class: "basic" }, nameSel, sizeSel, del));
+    });
+    $("addBasic").disabled = readOnly;
+    if (focusId && $(focusId)) $(focusId).focus();
+  }
+  $("addBasic").addEventListener("click", () => {
+    const list = Array.isArray(view().basics) ? view().basics : [];
+    change({ basics: list.concat([{ name: "Storage", size: "Cramped" }]) });
+  });
+
+  async function facWrite(id, patch) {
+    if (readOnly || !db) return;
+    const f = facilities.find((x) => x.id === id);
+    if (f && !isDM() && f.data.owner !== who && !("status" in patch && Object.keys(patch).length === 1)) return;
+    try { await db.doc("facilities/" + id).update(patch); } catch (e) { handleWriteError(e); }
+  }
+  const armed = new Map();
+  function confirmClick(btn, key, label, action) {
+    if (armed.get(key)) { armed.delete(key); action(); return; }
+    armed.set(key, true); btn.textContent = label;
+    setTimeout(() => { if (armed.get(key)) { armed.delete(key); renderAll(); } }, 3000);
+  }
+
+  function renderFacilities() {
+    const w = view(), lvl = num(w.level, 9), cap = slotsFor(w), town = !!w.town;
+    const pendN = requests.filter((r) => (r.data.status || "pending") === "pending").length;
+    $("capHint").textContent = cap + " per PC at wagon level " + wl(w).lv + (isDM() && pendN ? " · " + pendN + " request" + (pendN > 1 ? "s" : "") + " waiting" : "");
+    const box = $("pcList");
+    const focusEl = document.activeElement, focusId = focusEl?.id;
+    const keepVal = focusEl && box.contains(focusEl) && focusEl.tagName !== "SELECT" && "value" in focusEl ? focusEl.value : null;
+    box.replaceChildren();
+    const eventRolls = [];
+    const order = PCS.includes(who) ? [who].concat(PCS.filter((p) => p !== who)) : PCS;
+    order.forEach((pc) => {
+      const edit = isDM() || pc === who;
+      const mine = facilities.filter((f) => f.data.owner === pc);
+      const allMaintain = mine.length > 0 && mine.every((f) => f.data.order === "Maintain");
+      if (allMaintain) eventRolls.push(pc);
+      const taken = new Set(mine.map((f) => f.data.type));
+      const add = edit ? h("button", { class: "manage-only", disabled: readOnly || mine.length >= cap, text: mine.length >= cap ? "All slots used" : "Add facility" }) : null;
+      if (add) add.addEventListener("click", async () => {
+        if (!db || readOnly) return;
+        const first = Object.keys(FAC).find((t) => FAC[t][0] <= lvl && !taken.has(t) && (t !== "Workshop" || pc === "Barnaby"));
+        if (!first) { banner("No facility types left that " + pc + " can take at this level.", true); return; }
+        try { await db.collection("facilities").add({ owner: pc, type: first, nickname: "", order: "Maintain", status: "idle", detail: "", notes: "", pos: Date.now() }); }
+        catch (e) { handleWriteError(e); }
+      });
+      const block = h("div", { class: "pc" + (edit ? "" : " other") },
+        h("div", { class: "pchead" },
+          h("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" },
+            h("b", { text: pc }),
+            pc === who ? h("span", { class: "tag", text: "you" }) : null,
+            h("span", { class: "tag", text: mine.length + " / " + cap }),
+            allMaintain ? h("span", { class: "tag alert", text: "Event roll" }) : null),
+          add));
+      const rq = reqList(pc); if (rq) block.append(rq);
+      if (!mine.length) block.append(h("div", { class: "hint", text: "No facilities chosen yet." }));
+      mine.forEach((f) => block.append(facCard(f, lvl, town, taken, edit)));
+      box.append(block);
+    });
+    if (focusId && $(focusId)) { if (keepVal != null) $(focusId).value = keepVal; $(focusId).focus(); }
+    const note = $("eventNote");
+    note.hidden = !eventRolls.length;
+    note.textContent = eventRolls.length ? "Everything on Maintain for " + eventRolls.join(", ") + ": the DM rolls " + eventRolls.length + " time" + (eventRolls.length > 1 ? "s" : "") + " on the Bastion Events table this turn." : "";
+  }
+
+  const GARDEN = {
+    Decorative: "10 bouquets (5 gp each), 10 vials of perfume, or 10 candles.",
+    Food: "100 days of rations. Feeds the party and hirelings on the road.",
+    Herb: "10 healer's kits, or 1 Potion of Healing.",
+    Poison: "2 vials of antitoxin, or 1 vial of basic poison."
+  };
+  const GROWS = {
+    "Garden": [
+      ["Garden types (Harvest, per turn)", Object.entries(GARDEN).map(([k, v]) => k + ": " + v)],
+      ["Changing type", ["Pick the type when you build it. Replanting as another type takes the garden out of action for about 3 turns (no orders)."]],
+      ["Ideas for the details box", ["What's growing (e.g. Food: Highbough potatoes and pipe-weed), and what you want from this harvest."]]
+    ],
+    "Greenhouse": [
+      ["Harvest (per turn, pick one)", ["Healing herbs: 1 Potion of Greater Healing (4d4+4).", "Poison: 1 vial of assassin's blood, malice, pale tincture or truth serum."]],
+      ["Fruit of restoration (every day, no order needed)", ["One magic plant grows 3 fruits a day. Eating one gives the effect of Lesser Restoration (ends one of blinded, deafened, paralysed or poisoned). Fruit loses its magic after 24 hours, so it can't be stockpiled."]],
+      ["On the wagon", ["The glass needs sunlight: fine on the road, but a wagon in the Underdark or the Shadowlands goes without until it's back under the sky (DM call)."]]
+    ]
+  };
+  function growsBox(type) {
+    const g = GROWS[type]; if (!g) return null;
+    const box = h("details", { class: "spell" }, h("summary", { text: type === "Garden" ? "What the garden grows" : "What the greenhouse grows" }));
+    g.forEach(([t, items]) => box.append(h("p", {}, h("b", { text: t })), h("ul", { style: "margin:4px 0 0;padding-left:20px" }, ...items.map((x) => h("li", { text: x })))));
+    return box;
+  }
+  const HIRE = { "Armory": 1, "Barracks": 1, "Garden": 1, "Library": 1, "Storehouse": 1, "Gaming Hall": 4, "Greenhouse": 1, "Stable": 1, "Teleportation Circle": 1, "Theater": 3, "Workshop": 3, "Training Area": 4, "Trophy Room": 1, "Archive": 1, "Meditation Chamber": 1, "Menagerie": 2, "Observatory": 1, "Pub": 1, "Reliquary": 1, "Demiplane": 1, "Guildhall": 1, "Sanctum": 4, "War Room": 2 };
+  function facCard(f, lvl, town, taken, edit) {
+    const d = f.data, id = f.id, ro = readOnly || !edit;
+    const status = ["idle", "working", "done"].includes(d.status) ? d.status : "idle";
+    if (!edit) {
+      const stl = (STATUSES.find(([v]) => v === status) || STATUSES[0])[1];
+      return h("article", { class: "facmini " + status },
+        h("b", { text: (d.nickname ? d.nickname + " (" + d.type + ")" : d.type) + (d.type === "Garden" && GARDEN[d.variant] ? " · " + d.variant : "") }),
+        h("span", { text: (d.order || "Maintain") + (d.detail ? ": " + d.detail : "") }),
+        h("span", { class: "hint", text: stl + (d.hirelings ? " · Hirelings: " + d.hirelings : "") }));
+    }
+    const typeSel = h("select", { id: "ft-" + id, "aria-label": "Facility", disabled: ro,
+      onchange: (e) => facWrite(id, { type: e.target.value, order: "Maintain", status: "idle", variant: "", detail: "" }) });
+    const locked = h("optgroup", { label: "Not available yet" });
+    Object.keys(FAC).forEach((t) => {
+      const [req] = FAC[t];
+      const why = t === d.type ? "" : req > lvl ? "needs PC level " + req : t === "Workshop" && d.owner !== "Barnaby" ? "Barnaby only" : "";
+      if (why) { locked.append(h("option", { value: t, text: t + " (" + why + ")", disabled: true })); return; }
+      const dup = taken.has(t) && t !== d.type;
+      typeSel.append(h("option", { value: t, text: t + (req > 5 ? " (lvl " + req + ")" : "") + (dup ? " (already yours)" : ""), selected: t === d.type, disabled: dup }));
+    });
+    if (locked.childNodes.length) typeSel.append(locked);
+    const orders = (FAC[d.type]?.[1] || []).concat(["Maintain"]);
+    const orderSel = h("select", { id: "fo-" + id, "aria-label": "Order", disabled: ro,
+      onchange: (e) => facWrite(id, { order: e.target.value, status: e.target.value === "Maintain" ? "idle" : "working" }) });
+    orders.forEach((o) => {
+      const blocked = NEEDS_TOWN.includes(o) && !town;
+      orderSel.append(h("option", { value: o, text: o + (blocked ? " (needs settlement)" : ""), selected: o === d.order, disabled: blocked && o !== d.order }));
+    });
+    const statusSel = radioRow("fs-" + id, STATUSES, status, (v) => facWrite(id, { status: v }));
+    statusSel.classList.add("statusrow");
+    if (ro) statusSel.querySelectorAll("input").forEach((x) => { x.disabled = true; });
+    const nick = h("input", { type: "text", id: "fn-" + id, value: d.nickname || "", placeholder: "e.g. Herbarium, Bloder's brewery", disabled: ro,
+      onchange: (e) => facWrite(id, { nickname: e.target.value.slice(0, 80) }) });
+    const detail = h("input", { type: "text", id: "fd-" + id, value: d.detail || "", placeholder: "What exactly is it making or doing?", disabled: ro,
+      onchange: (e) => facWrite(id, { detail: e.target.value.slice(0, 300) }) });
+    const nHire = HIRE[d.type] || 1;
+    const gType = d.type === "Garden" ? (GARDEN[d.variant] ? d.variant : "") : "";
+    const varSel = d.type === "Garden" ? h("select", { id: "fv-" + id, "aria-label": "Garden type", disabled: ro, onchange: (e) => facWrite(id, { variant: e.target.value }) },
+      h("option", { value: "", text: "Pick a type", selected: !gType }), ...Object.keys(GARDEN).map((k) => h("option", { value: k, text: k, selected: k === gType }))) : null;
+    const hire = h("input", { type: "text", id: "fh-" + id, value: d.hirelings || "", placeholder: nHire === 1 ? "e.g. Old Marta, gardener" : "e.g. " + nHire + " names, separated by commas", disabled: ro,
+      onchange: (e) => facWrite(id, { hirelings: e.target.value.slice(0, 200) }) });
+    const del = edit ? h("button", { class: "ghost danger manage-only", disabled: readOnly, text: "Remove" }) : null;
+    if (del) del.addEventListener("click", () => confirmClick(del, "f" + id, "Click again to remove", () => db.doc("facilities/" + id).delete().catch(handleWriteError)));
+    const blockedNow = NEEDS_TOWN.includes(d.order) && !town;
+    const curTurn = num(view().turn, 1), submitted = num(d.submittedTurn, 0) === curTurn;
+    const subState = h("span", { class: submitted ? "tag" : "hint", style: submitted ? "border-color:var(--ok);color:var(--ok)" : "", text: submitted ? "Orders in for turn " + curTurn : "Not submitted for turn " + curTurn });
+    const sub = edit ? h("button", { class: submitted ? "ghost" : "primary", disabled: readOnly, text: submitted ? "Update orders" : "Submit orders" }) : null;
+    if (sub) sub.addEventListener("click", () => {
+      const ord = $("fo-" + id)?.value || d.order || "Maintain", det = ($("fd-" + id)?.value || "").slice(0, 300);
+      facWrite(id, { order: ord, detail: det, status: ord === "Maintain" ? "idle" : "working", submittedTurn: curTurn, submittedAt: new Date().toISOString(), submittedBy: who || "" });
+      saving("Orders sent for turn " + curTurn + ".");
+    });
+    return h("article", { class: "fac " + status },
+      h("div", { class: "frow" }, h("label", { class: "manage-only" }, "Facility", typeSel), h("div", { class: "use-only fname", style: "align-self:center", text: (d.nickname ? d.nickname + " (" + d.type + ")" : d.type) })),
+      h("div", { class: "statuswrap" }, h("span", { class: "flabel", text: "Status" }), statusSel),
+      h("div", { class: "frow2" }, h("label", { class: "manage-only" }, "Called", nick), h("label", {}, "This turn's order", orderSel)),
+      varSel ? h("label", {}, "Garden type", varSel) : null,
+      h("div", { class: "facdesc", text: (DESC[d.type] || "") + (d.order && ORDER_DESC[d.order] ? " This turn: " + ORDER_DESC[d.order] : "") + (gType && d.order === "Harvest" ? " Yield: " + GARDEN[gType] : "") }),
+      growsBox(d.type),
+      blockedNow ? h("div", { class: "notice", text: d.order + " needs a settlement stop this turn. Stop in town or switch the order." }) : null,
+      h("label", {}, "Order details", detail),
+      h("label", {}, "Hirelings (" + nHire + ")", hire),
+      h("div", { class: "row" }, subState, h("span", { class: "row", style: "gap:8px;margin:0" }, sub, del)));
+  }
+
+  function renderLog() {
+    const ol = $("logList"); ol.replaceChildren();
+    if (!logEntries.length) { ol.append(h("li", { class: "hint", style: "display:block" }, "Nothing logged yet. Record purchases, finished orders, events and damage here.")); return; }
+    logEntries.forEach((e) => {
+      const d = e.data;
+      const mineEntry = isDM() || !d.by || d.by === who;
+      const del = mineEntry ? h("button", { class: "ghost", "aria-label": "Delete entry", disabled: readOnly, text: "×" }) : h("span");
+      if (mineEntry) del.addEventListener("click", () => confirmClick(del, "l" + e.id, "Delete?", () => db.doc("log/" + e.id).delete().catch(handleWriteError)));
+      ol.append(h("li", {}, h("span", { class: "t", text: d.by || "" }), h("span", { class: "x", text: String(d.text || "") }), del));
+    });
+  }
+  async function addRequest(kind, text) {
+    if (!db || readOnly || !who || isDM() || !text) return;
+    try { await db.collection("requests").add({ by: who, kind, text: text.slice(0, 300), status: "pending", turn: num(view().turn, 1), at: new Date().toISOString() }); saving("Request sent to the DM. It's listed under your name."); }
+    catch (e) { handleWriteError(e); }
+  }
+  const REQ_LABEL = { pending: "Waiting on DM", approved: "Approved", declined: "Declined" };
+  function reqList(pc) {
+    const mine = requests.filter((r) => r.data.by === pc);
+    const pend = mine.filter((r) => (r.data.status || "pending") === "pending"), done = mine.filter((r) => r.data.status && r.data.status !== "pending").slice(-3);
+    const wrap = h("div", { class: "reqs" });
+    pend.concat(done).forEach((r) => {
+      const d = r.data, st = REQ_LABEL[d.status] ? d.status : "pending";
+      const acts = h("span", { class: "reqacts" });
+      if (st === "pending" && isDM()) {
+        const ok = h("button", { class: "ghost", text: "Approve", disabled: readOnly }), no = h("button", { class: "ghost danger", text: "Decline", disabled: readOnly });
+        ok.addEventListener("click", () => db.doc("requests/" + r.id).update({ status: "approved", decidedTurn: num(view().turn, 1) }).catch(handleWriteError));
+        no.addEventListener("click", () => db.doc("requests/" + r.id).update({ status: "declined", decidedTurn: num(view().turn, 1) }).catch(handleWriteError));
+        acts.append(ok, no);
+      } else if (st === "pending" && pc === who) {
+        const wd = h("button", { class: "ghost", text: "Withdraw", disabled: readOnly });
+        wd.addEventListener("click", () => confirmClick(wd, "r" + r.id, "Withdraw it?", () => db.doc("requests/" + r.id).delete().catch(handleWriteError)));
+        acts.append(wd);
+      } else if (st !== "pending" && (isDM() || pc === who)) {
+        const cl = h("button", { class: "ghost", "aria-label": "Clear this request", text: "×", disabled: readOnly });
+        cl.addEventListener("click", () => db.doc("requests/" + r.id).delete().catch(handleWriteError));
+        acts.append(cl);
+      }
+      wrap.append(h("div", { class: "req " + st }, h("span", { class: "tag" + (st === "pending" ? " alert" : ""), text: REQ_LABEL[st] }), h("span", { class: "x", text: String(d.text || "") + " · turn " + num(d.turn, 1) }), acts));
+    });
+    if (pc === who && !isDM()) {
+      const inp = h("input", { type: "text", maxlength: "300", placeholder: "Request something (an order, a room, gear...)", "aria-label": "Request for the DM", disabled: readOnly });
+      const f = h("form", { class: "logform" }, inp, h("button", { type: "submit", disabled: readOnly, text: "Request" }));
+      f.addEventListener("submit", (ev) => { ev.preventDefault(); const t = inp.value.trim(); if (!t) return; inp.value = ""; addRequest("other", t); });
+      wrap.append(f);
+    }
+    return wrap.childNodes.length ? wrap : null;
+  }
+  async function addLog(text, turn) {
+    if (!db || readOnly || !text) return;
+    try { await db.collection("log").add({ text: text.slice(0, 400), by: who || "", turn: turn ?? num(view().turn, 1), at: new Date().toISOString() }); }
+    catch (e) { handleWriteError(e); }
+  }
+  $("logForm").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const t = $("logText").value.trim(); if (!t) return;
+    $("logText").value = ""; addLog(t);
+  });
+
+  const BASIC_DESC = {
+    Bedroom: "Bunks for the party and hirelings. Somewhere to take a long rest out of the weather.",
+    Courtyard: "An open-air space inside the wagon. Good for drills, gatherings and airing out Biter.",
+    "Dining Room": "Where the crew eats together. Guests and visitors get entertained here.",
+    Kitchen: "Feeds the party and the hirelings. Bloder's domain, and the best way to bribe a grumpy Grimbo.",
+    Parlor: "A sitting room for planning, visitors and quiet evenings.",
+    Storage: "Shelves and crates for supplies, salvage and loot.",
+    Washroom: "Baths and a place to clean off whatever you were fighting."
+  };
+  let selected = null;
+  function showRoom(key) {
+    selected = key; renderDiagram();
+    const box = $("roomInfo"), w = view(); box.replaceChildren();
+    if (!key) { box.append(h("p", { class: "hint", text: "Select a room, Grimbo, a weapon or an upgrade to read about it." })); return; }
+    const [kind, id] = key.split(":");
+    if (kind === "g") {
+      box.append(h("h3", { text: "Grimbo" }), h("p", { text: (w.grimbo?.condition || "Fresh") + ": " + (COND_DESC[w.grimbo?.condition] || COND_DESC.Fresh) }));
+      if (w.grimbo?.notes) box.append(h("p", { class: "hint", text: w.grimbo.notes }));
+      return;
+    }
+    if (kind === "x") {
+      box.append(h("h3", { text: "Roof ballista" }),
+        h("p", { text: "Load as a bonus action, fire as an action: Dex + proficiency to hit, range 120/480 ft, 3d10 piercing. AC 15, " + clamp(w.ballista?.hp, 50, 50) + " of 50 HP, " + Math.max(0, num(w.ballista?.bolts, 20)) + " bolts left." }));
+      if (w.ballista?.special) box.append(h("p", { class: "hint", text: "Special bolts: " + w.ballista.special }));
+      return;
+    }
+    if (kind === "u") {
+      const U = UPGRADES[id], u = getUps(w).find((x) => x.id === id); if (!U || !u) return showRoom(null);
+      const building = num(u.ready, 0) > num(w.turn, 1);
+      box.append(h("h3", { text: U.name }), h("p", { class: "hint", text: (U.kind === "weapon" ? "Weapon" : "Battle upgrade") + (building ? " · being built, ready at turn " + u.ready : " · fitted") }), h("p", { text: U.desc }));
+      return;
+    }
+    if (kind === "b") {
+      const b = (w.basics || [])[+id]; if (!b) return showRoom(null);
+      box.append(h("h3", { text: b.name }), h("p", { class: "hint", text: "Basic room · " + b.size + " · shared by everyone" }), h("p", { text: BASIC_DESC[b.name] || "" }),
+        h("p", { class: "hint", text: "Basic rooms don't take orders. They make the wagon a home." }));
+      return;
+    }
+    const f = facilities.find((x) => x.id === id); if (!f) return showRoom(null);
+    const d = f.data, st = (STATUSES.find(([v]) => v === d.status) || STATUSES[0])[1];
+    box.append(h("h3", { text: d.nickname || d.type }),
+      h("p", { class: "hint", text: d.type + " · " + (d.owner || "Party") + "'s facility · " + st }),
+      h("p", { text: DESC[d.type] || "" }),
+      h("p", {}, h("b", { text: "This turn: " + (d.order || "Maintain") + ". " }), ORDER_DESC[d.order] || ""));
+    if (d.detail) box.append(h("p", { class: "hint", text: "Details: " + d.detail }));
+    if (d.type === "Garden" && GARDEN[d.variant]) box.append(h("p", { class: "hint", text: d.variant + " garden. Harvest: " + GARDEN[d.variant] }));
+    box.append(h("p", { class: "hint", text: "Hirelings (" + (HIRE[d.type] || 1) + "): " + (d.hirelings || "not named yet") }));
+    const jump = h("button", { class: "ghost", text: "Go to its card" });
+    jump.addEventListener("click", () => { const el = $("ft-" + id); if (el) { el.scrollIntoView({ block: "center" }); el.focus(); } });
+    box.append(h("div", {}, jump));
+  }
+  function hitGroup(key, label) {
+    const g = sv("g", { class: "hit" + (selected === key ? " sel" : ""), tabindex: "0", role: "button", "aria-label": label });
+    g.addEventListener("click", () => showRoom(selected === key ? null : key));
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showRoom(selected === key ? null : key); } });
+    return g;
+  }
+  const SVGNS = "http://www.w3.org/2000/svg";
+  function sv(tag, attrs, text) {
+    const el = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
+    if (text != null) el.textContent = text;
+    return el;
+  }
+  const short = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
+  function renderDiagram() {
+    const w = view(), svg = $("diagram");
+    const basics = (Array.isArray(w.basics) ? w.basics : []).map((b, i) => ({ key: "b:" + i, name: b.name, sub: b.size + " · shared", basic: true }));
+    const specials = [];
+    PCS.forEach((pc) => facilities.filter((f) => f.data.owner === pc).forEach((f) => specials.push({ key: "f:" + f.id, name: f.data.nickname || f.data.type || "Facility", sub: pc + (f.data.nickname ? " · " + f.data.type : ""), basic: false })));
+    const rooms = basics.concat(specials);
+    // Three rooms per storey: the wagon widens up to three rooms, then builds upwards.
+    const PER = 3, tw = 150, th = 52, gap = 8, x0 = 250, pad = 14, sh = th + pad * 2 + 18;
+    const storeys = Math.max(1, Math.ceil(rooms.length / PER)), cols = Math.max(2, Math.min(PER, rooms.length));
+    const ups = getUps(w), turn = num(w.turn, 1);
+    const weapons = ups.filter((u) => UPGRADES[u.id]?.kind === "weapon");
+    const gear = ups.filter((u) => UPGRADES[u.id] && UPGRADES[u.id].kind !== "weapon");
+    const bodyW = cols * tw + (cols - 1) * gap + pad * 2, bodyH = storeys * sh;
+    const top = 70, ground = top + bodyH + 40, gearY = ground + 22;
+    const W = x0 + bodyW + 190, H = gearY + (gear.length ? 50 : 10);
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.replaceChildren();
+    const ink = "var(--ink)", line = "var(--line)", brass = "var(--brass)", verd = "var(--verdigris)";
+    svg.append(sv("line", { x1: 0, y1: ground, x2: W, y2: ground, stroke: line, "stroke-width": 2 }));
+    // Grimbo
+    const gy = top + bodyH - 40;
+    [70, 100, 145, 175].forEach((x) => svg.append(sv("line", { x1: x, y1: gy + 28, x2: x, y2: ground, stroke: ink, "stroke-width": 4, "stroke-linecap": "round" })));
+    const gg = hitGroup("g:", "Grimbo");
+    gg.append(sv("ellipse", { cx: 120, cy: gy, rx: 70, ry: 34, fill: "var(--sunk)", stroke: ink, "stroke-width": 2 }));
+    gg.append(sv("circle", { cx: 48, cy: gy - 34, r: 24, fill: "var(--sunk)", stroke: ink, "stroke-width": 2 }));
+    gg.append(sv("circle", { cx: 40, cy: gy - 38, r: 3, fill: ink }));
+    gg.append(sv("text", { x: 120, y: gy + 5, "text-anchor": "middle", "font-size": 15, "font-weight": 700, fill: ink }, "Grimbo"));
+    gg.append(sv("text", { x: 120, y: gy + 22, "text-anchor": "middle", "font-size": 12, fill: "var(--muted)" }, w.grimbo?.condition || "Fresh"));
+    svg.append(gg);
+    svg.append(sv("line", { x1: 188, y1: gy - 6, x2: x0, y2: gy - 6, stroke: brass, "stroke-width": 3 }));
+    // storeys, ground floor at the bottom
+    const label = ["GROUND FLOOR", "SECOND STOREY", "THIRD STOREY", "FOURTH STOREY", "FIFTH STOREY", "SIXTH STOREY"];
+    for (let k = 0; k < storeys; k++) {
+      const y = top + bodyH - (k + 1) * sh;
+      svg.append(sv("rect", { x: x0, y, width: bodyW, height: sh, rx: k === storeys - 1 ? 10 : 2, fill: "var(--surface)", stroke: ink, "stroke-width": 2.5 }));
+      svg.append(sv("text", { x: x0 + pad, y: y + pad + 8, "font-size": 12, "font-weight": 700, fill: "var(--muted)", "letter-spacing": "1.5" }, (label[k] || "STOREY " + (k + 1)) + (k === 0 ? " · " + rooms.length + " ROOM" + (rooms.length === 1 ? "" : "S") : "")));
+    }
+    // wheels
+    [x0 + 70, x0 + bodyW - 70].forEach((cx) => {
+      svg.append(sv("circle", { cx, cy: top + bodyH + 10, r: 30, fill: "var(--bg)", stroke: ink, "stroke-width": 3 }));
+      svg.append(sv("circle", { cx, cy: top + bodyH + 10, r: 5, fill: ink }));
+    });
+    // roof weapons, spread along the top storey
+    const slotX = (i, n) => x0 + bodyW * (i + 1) / (n + 1);
+    weapons.forEach((u, i) => {
+      const U = UPGRADES[u.id], bx = slotX(i, weapons.length), building = num(u.ready, 0) > turn;
+      const g = hitGroup("u:" + u.id, U.name + (building ? ", being built" : ""));
+      g.append(sv("rect", { x: bx - 60, y: top - 56, width: 120, height: 56, fill: "transparent", stroke: "none" }));
+      g.append(sv("rect", { x: bx - 8, y: top - 24, width: 16, height: 24, fill: "var(--sunk)", stroke: ink, "stroke-width": 2, "stroke-dasharray": building ? "4 3" : "none" }));
+      if (u.id === "ballista") {
+        g.append(sv("path", { d: "M " + (bx - 46) + " " + (top - 38) + " Q " + bx + " " + (top - 8) + " " + (bx + 46) + " " + (top - 38), fill: "none", stroke: brass, "stroke-width": 4 }));
+        g.append(sv("line", { x1: bx - 56, y1: top - 28, x2: bx + 60, y2: top - 28, stroke: ink, "stroke-width": 4, "stroke-linecap": "round" }));
+      } else {
+        g.append(sv("rect", { x: bx - 22, y: top - 38, width: 44, height: 14, rx: 3, fill: building ? "var(--bg)" : brass, stroke: ink, "stroke-width": 2, "stroke-dasharray": building ? "4 3" : "none" }));
+      }
+      g.append(sv("text", { x: bx, y: top - 44, "text-anchor": "middle", "font-size": 12, "font-weight": 700, fill: ink }, short(U.name.replace(/\s*\(.*\)/, ""), 18) + (u.id === "ballista" ? " · " + Math.max(0, num(w.ballista?.bolts, 20)) + " bolts" : building ? " (building)" : "")));
+      svg.append(g);
+    });
+    if (w.shelter === "deployed") svg.append(sv("text", { x: x0 + bodyW + 12, y: top + 14, "font-size": 13, "font-weight": 700, fill: verd }, "Tiny Hut up"));
+    // other upgrades as plates under the wagon
+    if (gear.length) {
+      svg.append(sv("text", { x: 16, y: gearY + 20, "font-size": 12, "font-weight": 700, fill: "var(--muted)", "letter-spacing": "1.5" }, "FITTED"));
+      let gx = 90;
+      gear.forEach((u) => {
+        const U = UPGRADES[u.id], building = num(u.ready, 0) > turn, name = short(U.name.replace(/\s*\(.*\)/, ""), 20) + (building ? " (building)" : "");
+        const bw = Math.max(90, name.length * 7.2 + 20);
+        if (gx + bw > W - 10) return;
+        const g = hitGroup("u:" + u.id, U.name + (building ? ", being built" : ""));
+        g.append(sv("rect", { x: gx, y: gearY, width: bw, height: 30, rx: 15, fill: "var(--bg)", stroke: building ? line : brass, "stroke-width": 2, "stroke-dasharray": building ? "4 3" : "none" }));
+        g.append(sv("text", { x: gx + bw / 2, y: gearY + 20, "text-anchor": "middle", "font-size": 12.5, "font-weight": 700, fill: ink }, name));
+        svg.append(g); gx += bw + 8;
+      });
+    }
+    // rooms: three per storey, filling the ground floor first
+    rooms.forEach((r, i) => {
+      const k = Math.floor(i / PER), c = i % PER;
+      const x = x0 + pad + c * (tw + gap), y = top + bodyH - (k + 1) * sh + pad + 18;
+      const g = hitGroup(r.key, r.name + ", " + r.sub);
+      g.append(sv("rect", { x, y, width: tw, height: th, rx: 4, fill: r.basic ? "var(--sunk)" : "var(--bg)", stroke: r.basic ? line : verd, "stroke-width": r.basic ? 1.5 : 2 }));
+      g.append(sv("text", { x: x + 10, y: y + 22, "font-size": 14, "font-weight": 700, fill: ink }, short(r.name, 19)));
+      g.append(sv("text", { x: x + 10, y: y + 40, "font-size": 12, fill: "var(--muted)" }, short(r.sub, 24)));
+      svg.append(g);
+    });
+    if (!specials.length) svg.append(sv("text", { x: x0 + bodyW + 12, y: top + bodyH - 10, "font-size": 12, fill: "var(--muted)" }, "Facilities appear as PCs add them."));
+  }
+  const COST = { bolt: 5, hp: 5, wreck: 200 };
+  function repairText() { const ws = facilities.some((f) => f.data.type === "Workshop"); return "Repairs " + (ws ? "2.5" : "5") + " gp per HP" + (ws ? " (Workshop)" : ""); }
+  function renderShort() {
+    COST.hp = facilities.some((f) => f.data.type === "Workshop") ? 2.5 : 5;
+    document.querySelectorAll(".repairCost").forEach((el) => { el.textContent = repairText(); });
+    const w = view(), ul = $("shortList"), list = Array.isArray(w.short) ? w.short : [];
+    const L = wl(w), bolts = Math.max(0, num(w.ballista?.bolts, 20)), bhp = clamp(w.ballista?.hp, 50, 50), whp = clamp(w.wagonHp, L.hp, L.hp);
+    const auto = [];
+    if (getUps(w).some((u) => u.id === "ballista")) {
+      if (bolts < 20) auto.push([(bolts === 0 ? "Out of ballista bolts" : "Ballista bolts: " + bolts + " of 20") + " · restock " + (20 - bolts) + " × " + COST.bolt + " gp", (20 - bolts) * COST.bolt]);
+      if (bhp < 50) auto.push(["Ballista repairs: " + bhp + "/50 HP · " + (50 - bhp) + " HP × " + COST.hp + " gp", Math.ceil((50 - bhp) * COST.hp)]);
+    }
+    if (whp === 0) auto.push(["Wagon wrecked: a day's work and " + COST.wreck + " gp to get it moving, then repairs below", COST.wreck]);
+    if (whp < L.hp) auto.push(["Wagon repairs: " + whp + "/" + L.hp + " HP · " + (L.hp - whp) + " HP × " + COST.hp + " gp", Math.ceil((L.hp - whp) * COST.hp)]);
+    ul.replaceChildren();
+    auto.forEach(([t, gp]) => ul.append(h("li", { class: "auto" }, h("span", { class: "x", text: t }), h("b", { text: gp.toLocaleString() + " gp" }))));
+    const total = auto.reduce((a, [, gp]) => a + gp, 0); stockTotal = total;
+    // Older items were kept in one list on the wagon; new ones are separate entries so two people can't overwrite each other.
+    list.forEach((t, i) => {
+      const del = h("button", { class: "ghost", "aria-label": "Restocked, remove", title: "Restocked", disabled: readOnly, text: "×" });
+      del.addEventListener("click", () => change({ short: list.filter((_, j) => j !== i) }));
+      ul.append(h("li", {}, h("span", { class: "x", text: String(t) }), del));
+    });
+    stockItems.forEach((it) => {
+      const d = it.data;
+      const del = h("button", { class: "ghost", "aria-label": "Restocked, remove", title: "Restocked", disabled: readOnly, text: "×" });
+      del.addEventListener("click", () => { if (db) db.doc("stock/" + it.id).delete().catch(handleWriteError); });
+      ul.append(h("li", {}, h("span", { class: "x" }, String(d.text || ""), d.by ? h("span", { class: "hint", text: " · " + d.by }) : null), del));
+    });
+    if (!auto.length && !list.length && !stockItems.length) ul.append(h("li", { class: "hint", style: "border-left-color:var(--ok)" }, "Fully stocked. Add anything the wagon runs low on."));
+    if (total) ul.append(h("li", { style: "border-left-color:var(--brass)" }, h("span", { class: "x", text: "Total for restocking and repairs" + (list.length || stockItems.length ? " (plus anything listed by hand)" : "") }), h("b", { text: total.toLocaleString() + " gp" })));
+  }
+  $("shortForm").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const t = $("shortText").value.trim(); if (!t) return;
+    if (!db || readOnly) return;
+    $("shortText").value = "";
+    db.collection("stock").add({ text: t.slice(0, 120), by: who || "", at: new Date().toISOString() }).catch(handleWriteError);
+  });
+  const EVENTS = [
+    [50, "All is well", "Nothing goes wrong this turn. Maybe a small flavour moment in the wagon."],
+    [55, "Attack", "A hostile force hits the wagon. Roll 6d6 (6d8 with a stocked Armory): each 1 kills a defender. With no defenders, one facility is shut down next turn."],
+    [58, "Criminal hireling", "One hireling has a criminal past and the law comes knocking. Pay a bribe (1d6 × 100 gp) or lose that hireling."],
+    [63, "Extraordinary opportunity", "A chance to back something big (around 500 gp) for a favour, contact or later payoff. Good hook material."],
+    [72, "Friendly visitors", "Travellers want to use one facility and pay 1d6 × 100 gp for it."],
+    [76, "Guest", "Someone stays aboard for a while: a famous traveller, a hired sword, a creature, or a refugee noble."],
+    [79, "Lost hirelings", "One facility's hirelings leave. It can't take an order next turn unless they're replaced."],
+    [83, "Magical discovery", "The hirelings find or make an uncommon magic item, usually a potion or scroll."],
+    [91, "Refugees", "2d4 refugees ask to ride along. If taken in, they pay 1d6 × 100 gp in gratitude."],
+    [98, "Request for aid", "A nearby leader asks for help. Send defenders: roll 1d6 each, 10+ total succeeds (reward 1d6 × 100 gp); each 1 is a defender lost."],
+    [100, "Treasure", "Something valuable turns up: an art object or a small hoard."]
+  ];
+  const rollDie = (n) => { try { const a = new Uint32Array(1); crypto.getRandomValues(a); return (a[0] % n) + 1; } catch (e) { return Math.floor(Math.random() * n) + 1; } };
+  const eventFor = (r) => EVENTS.find(([max]) => r <= max) || EVENTS[0];
+  function rollEvent(pc) {
+    const w = view(), typed = num($("deskRollNum").value, 0), r = typed >= 1 && typed <= 100 ? typed : rollDie(100), [, name, desc] = eventFor(r);
+    $("deskRollNum").value = ""; rollLabels();
+    let extra = "";
+    if (name === "Attack") {
+      const die = w.armory ? 8 : 6, dice = Array.from({ length: 6 }, () => rollDie(die)), ones = dice.filter((d) => d === 1).length;
+      extra = "Rolled 6d" + die + ": " + dice.join(", ") + ". " + (num(w.defenders, 0) > 0 ? ones + " defender" + (ones === 1 ? "" : "s") + " killed." : "No defenders: one facility is shut down next turn.");
+    }
+    const list = Array.isArray(w.dmEvents) ? w.dmEvents : [];
+    change({ dmEvents: list.concat([{ turn: num(w.turn, 1), pc: pc || "", roll: r, name, extra, at: new Date().toISOString() }]).slice(-40) });
+  }
+  function dk(cls, text, ...rest) { return h("div", { class: "dk " + (cls || "") }, h("span", { class: "x", text }), ...rest); }
+  let stockTotal = 0;
+  function renderDesk() {
+    if (!isDM()) return;
+    const w = view(), turn = num(w.turn, 1), town = !!w.town;
+    const evs = Array.isArray(w.dmEvents) ? w.dmEvents : [];
+    // events due
+    const due = PCS.filter((pc) => { const m = facilities.filter((f) => f.data.owner === pc); return m.length && m.every((f) => f.data.order === "Maintain"); });
+    const ev = $("deskEvents"); ev.replaceChildren();
+    if (!due.length) ev.append(dk("ok", "No rolls due. Every PC has at least one facility working."));
+    due.forEach((pc) => {
+      const done = evs.filter((e) => e.turn === turn && e.pc === pc);
+      if (done.length) { const e = done[done.length - 1]; ev.append(dk("ok", pc + ": rolled " + e.roll + ", " + e.name)); return; }
+      const b = h("button", { class: "primary deskroll", text: rollText("Roll d100"), disabled: readOnly });
+      b.addEventListener("click", () => rollEvent(pc));
+      ev.append(dk("warn", pc + " has everything on Maintain: roll a Bastion event.", b));
+    });
+    // history
+    const hi = $("deskHistory"); hi.replaceChildren();
+    if (!evs.length) hi.append(h("div", { class: "hint", text: "No events rolled yet." }));
+    evs.slice().reverse().slice(0, 8).forEach((e) => {
+      const idx = evs.indexOf(e);
+      const del = h("button", { class: "ghost", text: "×", "aria-label": "Remove this event", disabled: readOnly });
+      del.addEventListener("click", () => change({ dmEvents: evs.filter((_, j) => j !== idx) }));
+      const desc = (EVENTS.find(([, n]) => n === e.name) || [])[2] || "";
+      hi.append(h("div", { class: "dk " + (e.name === "All is well" ? "" : "hot") },
+        h("span", { class: "x" }, h("b", { text: e.roll + " · " + e.name }), " · turn " + e.turn + (e.pc ? " · " + e.pc : "")), del,
+        h("span", { class: "res", text: desc + (e.extra ? " " + e.extra : "") })));
+    });
+    // orders
+    const od = $("deskOrders"); od.replaceChildren();
+    const notIn = [...new Set(facilities.filter((f) => num(f.data.submittedTurn, 0) !== turn).map((f) => f.data.owner))].filter(Boolean);
+    if (notIn.length) od.append(dk("warn", "Orders not submitted yet this turn: " + notIn.join(", ")));
+    const active = facilities.filter((f) => f.data.status === "working" || f.data.status === "done");
+    if (!active.length) od.append(h("div", { class: "hint", text: "No orders out. Everything is on Maintain or idle." }));
+    active.forEach((f) => {
+      const d = f.data, blocked = NEEDS_TOWN.includes(d.order) && !town;
+      od.append(dk(d.status === "done" ? "hot" : blocked ? "warn" : "",
+        (d.owner || "?") + " · " + (d.nickname || d.type) + " · " + (d.order || "Maintain") + (d.detail ? ": " + d.detail : " (no details given)") +
+        (d.status === "done" ? " · ready to hand out" : blocked ? " · needs a settlement stop" : " · in progress")));
+    });
+    // requests
+    const rq = $("deskReqs"); rq.replaceChildren();
+    const pend = requests.filter((r) => (r.data.status || "pending") === "pending");
+    if (!pend.length) rq.append(h("div", { class: "hint", text: "Nothing waiting." }));
+    pend.forEach((r) => {
+      const ok = h("button", { class: "ghost", text: "Approve", disabled: readOnly }), no = h("button", { class: "ghost danger", text: "Decline", disabled: readOnly });
+      ok.addEventListener("click", () => db.doc("requests/" + r.id).update({ status: "approved", decidedTurn: turn }).catch(handleWriteError));
+      no.addEventListener("click", () => db.doc("requests/" + r.id).update({ status: "declined", decidedTurn: turn }).catch(handleWriteError));
+      rq.append(dk("warn", r.data.by + ": " + r.data.text, ok, no));
+    });
+    // building and stock
+    const bd = $("deskBuild"); bd.replaceChildren();
+    getUps(w).filter((u) => num(u.ready, 0) > 0 && num(u.ready, 0) >= turn).forEach((u) => {
+      const U = UPGRADES[u.id]; if (!U) return;
+      bd.append(dk(num(u.ready, 0) === turn ? "hot" : "", U.name + (num(u.ready, 0) === turn ? " finishes this turn" : " ready at turn " + u.ready)));
+    });
+    if (stockTotal) bd.append(dk("warn", "Stocktake: " + stockTotal.toLocaleString() + " gp of restocking and repairs owed"));
+    if (!bd.childNodes.length) bd.append(h("div", { class: "hint", text: "Nothing being built, and fully stocked." }));
+    const mg = $("deskMogs"); mg.replaceChildren();
+    if (!mogs.length) mg.append(h("div", { class: "hint", text: "Nobody has been mogged yet." }));
+    else {
+      const tally = {}; mogs.forEach((m) => { const k = m.data.then || "left without picking"; tally[k] = (tally[k] || 0) + 1; });
+      mg.append(dk("hot", mogs.length + " wrong password" + (mogs.length === 1 ? "" : "s") + " · " + Object.entries(tally).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + " " + n).join(", ")));
+      mogs.slice(-6).reverse().forEach((m) => {
+        const d = m.data, t = new Date(d.at);
+        mg.append(dk("", (isNaN(t) ? "" : t.toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) + " · ") + "then signed in as " + (d.then || "nobody yet")));
+      });
+    }
+    setVal("dmNotes", w.dmNotes || "");
+  }
+  $("deskRollAny").addEventListener("click", () => rollEvent(""));
+  function rollText(base) { const n = num($("deskRollNum").value, 0); return n >= 1 && n <= 100 ? "Use " + n : base; }
+  function rollLabels() {
+    document.querySelectorAll(".deskroll").forEach((b) => { b.textContent = rollText("Roll d100"); });
+    $("deskRollAny").textContent = rollText("Roll an event anyway").replace(/^Use (\d+)$/, "Use $1 (no PC)");
+  }
+  $("deskRollNum").addEventListener("input", rollLabels);
+  $("dmNotes").addEventListener("change", (e) => change({ dmNotes: e.target.value.slice(0, 5000) }));
+  function setTheme(t, remember) {
+    if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); else document.documentElement.removeAttribute("data-theme");
+    const dark = t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+    $("themeBtn").textContent = dark ? "Light mode" : "Dark mode";
+    if (remember) { try { localStorage.setItem("wagonTheme", t); } catch (e) {} }
+    if (typeof selected !== "undefined") renderDiagram();
+  }
+  $("themeBtn").addEventListener("click", () => { const dark = $("themeBtn").textContent === "Light mode"; setTheme(dark ? "light" : "dark", true); });
+  { let t = ""; try { t = localStorage.getItem("wagonTheme") || ""; } catch (e) {} setTheme(t, false); }
+  function guideTag(text, cls) { return h("span", { class: "gtag " + (cls || ""), text }); }
+  function renderGuide() {
+    const w = view(), ups = getUps(w), turn = num(w.turn, 1), L = wl(w).lv, plv = num(w.level, 9);
+    const weapons = ups.filter((u) => UPGRADES[u.id]?.kind === "weapon").length, armour = ups.filter((u) => UPGRADES[u.id]?.kind === "armour").length;
+    const bg = $("buGuide"); bg.replaceChildren();
+    Object.entries(UPGRADES).forEach(([id, U]) => {
+      const u = ups.find((x) => x.id === id);
+      let tag;
+      if (u) tag = num(u.ready, 0) > turn ? guideTag("Being built, ready turn " + u.ready, "warn") : guideTag("Installed", "ok");
+      else if (U.lv > L) tag = guideTag("Needs wagon level " + U.lv);
+      else if (U.needs && !ups.some((x) => x.id === U.needs)) tag = guideTag("Needs " + UPGRADES[U.needs].name);
+      else if (U.kind === "weapon" && weapons >= mountsFor(w)) tag = guideTag("No free weapon mount");
+      else if (U.kind === "armour" && armour >= upSlotsFor(w)) tag = guideTag("No free upgrade slot");
+      else tag = guideTag("Available", "avail");
+      const kind = U.kind === "weapon" ? "Weapon" : U.kind === "team" ? "Grimbo's team, no slot" : "Upgrade slot";
+      bg.append(h("div", {}, h("b", { text: U.name }), tag, h("span", { class: "hint", text: " " + kind + " · wagon level " + U.lv + " · " + (U.gp ? U.gp.toLocaleString() + " gp" + (U.extra ? " " + U.extra : "") + ", " + U.turns + " turn" + (U.turns === 1 ? "" : "s") : "starting gear") }), h("div", { text: U.desc.replace(/^Grimbo's team upgrade\. /, "") })));
+    });
+    const fg = $("fguide"); fg.replaceChildren();
+    Object.entries(DESC).forEach(([k, v]) => {
+      if (!FAC[k]) return;
+      const req = FAC[k][0], owners = facilities.filter((f) => f.data.type === k).map((f) => f.data.owner);
+      const tag = owners.length ? guideTag("Taken by " + owners.join(", "), "ok") : req > plv ? guideTag("Needs PC level " + req) : k === "Workshop" ? guideTag("Barnaby only", "avail") : guideTag("Available", "avail");
+      fg.append(h("div", {}, h("b", { text: k }), tag, h("span", { class: "hint", text: " Orders: " + FAC[k][1].join(", ") + (req > 5 ? " · PC level " + req : "") }), h("div", { text: v })));
+    });
+  }
+  function setGuide(collapsed, remember) {
+    $("guide").classList.toggle("collapsed", collapsed);
+    $("guideToggle").textContent = collapsed ? "Show the guide" : "Collapse";
+    $("guideToggle").setAttribute("aria-expanded", String(!collapsed));
+    if (remember) { try { localStorage.setItem("wagonGuideCollapsed", collapsed ? "1" : ""); } catch (e) {} }
+  }
+  $("guideToggle").addEventListener("click", () => setGuide(!$("guide").classList.contains("collapsed"), true));
+  { let gc = false; try { gc = localStorage.getItem("wagonGuideCollapsed") === "1"; } catch (e) {} setGuide(gc, false); }
+  function renderAll() { renderWagon(); renderFacilities(); renderLog(); renderLevelTable(); renderShort(); renderDesk(); renderGuide(); showRoom(selected); }
+
+  $("renameBtn").addEventListener("click", () => { const i = $("wagonName"); i.focus(); i.select(); });
+  $("wagonName").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
+  $("wagonName").addEventListener("change", (e) => change({ name: e.target.value.trim().slice(0, 80) || DEFAULTS.name }));
+  $("location").addEventListener("change", (e) => change({ location: e.target.value.slice(0, 160) }));
+  $("grimboNotes").addEventListener("change", (e) => change({ grimbo: { notes: e.target.value.slice(0, 2000) } }));
+  ["townNo", "townYes"].forEach((id) => $(id).addEventListener("change", (e) => { if (e.target.checked) change({ town: id === "townYes" }); }));
+  ["travel", "camp", "battle"].forEach((m) => $("mode-" + m).addEventListener("change", (e) => {
+    if (!e.target.checked) return;
+    const patch = { mode: m };
+    if (m !== "camp" && view().shelter === "deployed") patch.shelter = "packed";
+    change(patch);
+  }));
+  $("armoryBtn").addEventListener("click", () => change({ armory: !view().armory }));
+  $("defVal").addEventListener("change", (e) => change({ defenders: clamp(num(e.target.value, 0), 999, 0) }));
+  $("bhVal").addEventListener("change", (e) => change({ ballista: { hp: clamp(e.target.value, 50, 50) } }));
+  $("boltVal").addEventListener("change", (e) => change({ ballista: { bolts: clamp(e.target.value, 999, 20) } }));
+  $("whVal").addEventListener("change", (e) => { const m = wl(view()).hp; change({ wagonHp: clamp(e.target.value, m, m) }); });
+  $("defUp").addEventListener("click", () => change({ defenders: Math.max(0, num(view().defenders, 0)) + 1 }));
+  $("defDown").addEventListener("click", () => change({ defenders: Math.max(0, num(view().defenders, 0) - 1) }));
+  $("bhDown").addEventListener("click", () => change({ ballista: { hp: clamp(num(view().ballista?.hp, 50) - 1, 50, 50) } }));
+  $("bhUp").addEventListener("click", () => change({ ballista: { hp: clamp(num(view().ballista?.hp, 50) + 1, 50, 50) } }));
+  $("boltDown").addEventListener("click", () => change({ ballista: { bolts: Math.max(0, num(view().ballista?.bolts, 20) - 1) } }));
+  $("boltUp").addEventListener("click", () => change({ ballista: { bolts: num(view().ballista?.bolts, 20) + 1 } }));
+  $("whDown").addEventListener("click", () => { const m = wl(view()).hp; change({ wagonHp: clamp(num(view().wagonHp, m) - 1, m, m) }); });
+  $("whUp").addEventListener("click", () => { const m = wl(view()).hp; change({ wagonHp: clamp(num(view().wagonHp, m) + 1, m, m) }); });
+  $("upBtn").addEventListener("click", () => {
+    const btn = $("upBtn"), w = view(), L = wl(w), N = WLEVELS[L.lv];
+    if (!N || N.need > num(w.level, 9)) return;
+    if (!isDM()) { confirmClick(btn, "up", "Send the request?", () => { addRequest("level", "Raise the wagon to level " + N.lv + " (" + N.name + "): " + N.cost); }); return; }
+    confirmClick(btn, "up", "Paid and done? Click again", () => {
+      const patch = { wagonLevel: N.lv, wagonHp: N.hp };
+      if (N.lv === 2) patch.basics = (Array.isArray(w.basics) ? w.basics : []).concat([{ name: "Storage", size: "Cramped" }]);
+      change(patch);
+      addLog("Paid " + N.gp.toLocaleString() + " gp to raise the wagon to level " + N.lv + ": " + N.name + ". " + N.perks.join(", ") + ".");
+    });
+  });
+  $("restBtn").addEventListener("click", () => {
+    const btn = $("restBtn");
+    confirmClick(btn, "rest", "Finish a long rest?", () => {
+      const w = view(), cond = w.grimbo?.condition || "Fresh", rested = cond === "Tired" || cond === "Exhausted";
+      const patch = { domeUsed: false };
+      if (w.shelter === "deployed") patch.shelter = "packed";
+      if (rested) patch.grimbo = { condition: "Fresh" };
+      change(patch);
+      const bits = ["Tiny Hut ready again"];
+      if (rested) bits.push("Grimbo back to Fresh");
+      else if (cond === "Hurt") bits.push("Grimbo still Hurt until he's healed");
+      else if (cond === "Grumpy") bits.push("Grimbo still Grumpy");
+      addLog("Long rest. " + bits.join(", ") + ".");
+      saving("Long rest done: " + bits.join(", ") + ". Wagon and ballista damage still needs paid repairs.");
+      btn.textContent = "Long rest";
+    });
+    setTimeout(() => { if (!armed.get("rest")) btn.textContent = "Long rest"; }, 3100);
+  });
+  $("specialBolts").addEventListener("change", (e) => change({ ballista: { special: e.target.value.slice(0, 200) } }));
+  $("lvlNum").title = "Party level. Change it at the bottom of the rules.";
+  $("advanceBtn").addEventListener("click", () => {
+    const btn = $("advanceBtn");
+    confirmClick(btn, "turn", "Start turn " + (num(view().turn, 1) + 1) + "?", () => {
+      const next = num(view().turn, 1) + 1;
+      change({ turn: next, town: false });
+      btn.textContent = "Next turn";
+      addLog("Bastion turn " + next + " begins. Collect finished orders and give new ones.", next);
+      facilities.filter((f) => f.data.status === "working").forEach((f) => facWrite(f.id, { status: "done" }));
+    });
+    setTimeout(() => { if (!armed.get("turn")) btn.textContent = "Next turn"; }, 3100);
+  });
+
+  // Party level control (inside the rules panel, so it isn't bumped by accident)
+  const lvlInput = h("input", { type: "number", id: "lvlInput", min: "5", max: "20", value: "9", style: "width:80px" });
+  lvlInput.addEventListener("change", (e) => change({ level: Math.min(20, Math.max(5, num(e.target.value, 9))) }));
+  $("lvlSlot").append(lvlInput);
+  const origRenderWagon = renderWagon;
+  renderWagon = function () { origRenderWagon(); setVal("lvlInput", num(view().level, 9)); };
+
+  function setWho(v, remember) {
+    who = v;
+    if (lastMog && remember) { const r = lastMog; lastMog = null; r.update({ then: v }).catch(() => {}); }
+    document.body.classList.toggle("role-dm", v === "DM");
+    document.body.classList.toggle("role-player", v !== "DM");
+    $("whoBtn").textContent = (v === "DM" ? "DM" : v) + " · switch";
+    $("gate").hidden = true;
+    if (remember) { try { localStorage.setItem("wagonWho", v); } catch (e) {} }
+    renderAll();
+  }
+  function openGate() {
+    $("gate").hidden = false; $("dmPass").value = ""; $("dmErr").textContent = "";
+    const b = $("gatePcs").querySelector("button"); if (b) b.focus();
+  }
+  PCS.forEach((pc) => {
+    const b = h("button", { type: "button", text: pc });
+    b.addEventListener("click", () => setWho(pc, true));
+    $("gatePcs").append(b);
+  });
+  $("whoBtn").addEventListener("click", openGate);
+  $("dmForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const pw = $("dmPass").value;
+    let hex = "";
+    try {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pw));
+      hex = [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, "0")).join("");
+    } catch (e) { $("dmErr").textContent = "This browser can't check the password here."; return; }
+    if (hex !== DM_HASH) {
+      $("dmErr").textContent = "That's not it."; $("dmPass").value = "";
+      const mdb = realDb || (testMode ? null : db);
+      if (mdb) mdb.collection("mogs").add({ at: new Date().toISOString(), before: who || "", then: "" }).then((ref) => { lastMog = ref || null; }).catch(() => {});
+      const m = $("mogged"); m.hidden = false; clearTimeout(m._t);
+      m._t = setTimeout(() => { m.hidden = true; $("dmPass").focus(); }, 2500);
+      return;
+    }
+    setWho("DM", true); setView("manage");
+  });
+  function setIntro(hidden, remember) {
+    document.querySelector("section.intro").hidden = hidden;
+    $("introShow").hidden = !hidden;
+    if (remember) { try { localStorage.setItem("wagonIntroHidden", hidden ? "1" : ""); } catch (e) {} }
+  }
+  $("introHide").addEventListener("click", () => setIntro(true, true));
+  $("introShow").addEventListener("click", () => { setIntro(false, true); document.querySelector("section.intro").scrollIntoView({ block: "start" }); });
+  { let ih = false; try { ih = localStorage.getItem("wagonIntroHidden") === "1"; } catch (e) {} setIntro(ih, false); }
+  function setRules(collapsed, remember) {
+    $("rules").classList.toggle("collapsed", collapsed);
+    $("rulesToggle").textContent = collapsed ? "Show the rules" : "Collapse";
+    $("rulesToggle").setAttribute("aria-expanded", String(!collapsed));
+    if (remember) { try { localStorage.setItem("wagonRulesCollapsed", collapsed ? "1" : ""); } catch (e) {} }
+  }
+  $("rulesToggle").addEventListener("click", () => setRules(!$("rules").classList.contains("collapsed"), true));
+  document.querySelectorAll('a[href="#rules"]').forEach((a) => a.addEventListener("click", () => setRules(false, true)));
+  { let rc = false; try { rc = localStorage.getItem("wagonRulesCollapsed") === "1"; } catch (e) {} setRules(rc, false); }
+  function setView(v) {
+    document.body.classList.toggle("use-mode", v === "use");
+    document.body.classList.toggle("manage-mode", v !== "use");
+    $("view-" + v).checked = true;
+    $("viewHint").textContent = v === "use" ? "Day-to-day view. Switch to Build & upgrade to add rooms, facilities and upgrades." : "Everything is shown, including building and upgrades.";
+    try { localStorage.setItem("wagonView", v); } catch (e) {}
+  }
+  let startView = "use";
+  try { const sv = localStorage.getItem("wagonView"); if (sv === "manage" || sv === "use") startView = sv; else startView = "manage"; } catch (e) { startView = "manage"; }
+  setView(startView);
+  let savedWho = "";
+  try { savedWho = localStorage.getItem("wagonWho") || ""; } catch (e) {}
+  if (savedWho === "DM" || PCS.includes(savedWho)) setWho(savedWho, false);
+  else { document.body.classList.add("role-player"); openGate(); }
+  ["use", "manage"].forEach((v) => $("view-" + v).addEventListener("change", (e) => { if (e.target.checked) setView(v); }));
+  renderAll();
+
+  // Test mode: an in-memory stand-in for the shared database, seeded from what's on screen.
+  function memDb(seed) {
+    const store = new Map(Object.entries(JSON.parse(JSON.stringify(seed))));
+    const subs = new Set(); let n = 0;
+    const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
+    const deep = (a, b) => { const o = { ...a }; for (const k in b) o[k] = isObj(b[k]) && isObj(a[k]) ? deep(a[k], b[k]) : clone(b[k]); return o; };
+    const fire = (l) => {
+      if (l.doc) { const d = store.get(l.path); l.fn({ exists: d !== undefined, id: l.path.split("/").pop(), data: () => clone(d), metadata: { fromCache: false } }); return; }
+      let docs = [...store.entries()].filter(([k]) => k.startsWith(l.path + "/") && k.split("/").length === 2);
+      if (l.ord) docs.sort((a, b) => { const x = a[1][l.ord], y = b[1][l.ord]; const c = x < y ? -1 : x > y ? 1 : 0; return l.dir === "desc" ? -c : c; });
+      if (l.lim) docs = docs.slice(0, l.lim);
+      l.fn({ docs: docs.map(([k, d]) => ({ id: k.split("/")[1], exists: true, data: () => clone(d) })), metadata: { fromCache: false } });
+    };
+    const notify = () => setTimeout(() => subs.forEach(fire), 0);
+    const listen = (l) => { subs.add(l); setTimeout(() => subs.has(l) && fire(l), 0); return () => subs.delete(l); };
+    const doc = (path) => ({ id: path.split("/").pop(), path,
+      onSnapshot: (fn) => listen({ doc: true, path, fn }),
+      async get() { const d = store.get(path); return { exists: d !== undefined, data: () => clone(d) }; },
+      async set(d) { store.set(path, clone(d)); notify(); },
+      async update(d) { if (!store.has(path)) throw { code: "invalid_argument" }; store.set(path, deep(store.get(path), d)); notify(); },
+      async delete() { store.delete(path); notify(); } });
+    const query = (path, ord, dir, lim) => ({
+      orderBy: (f, d) => query(path, f, d, lim), limit: (k) => query(path, ord, dir, k),
+      onSnapshot: (fn) => listen({ path, ord, dir, lim, fn }),
+      async add(d) { const id = "test" + (++n) + Date.now().toString(36); store.set(path + "/" + id, clone(d)); notify(); return doc(path + "/" + id); },
+      doc: (id) => doc(path + "/" + id) });
+    return { doc, collection: (c) => query(c) };
+  }
+  let realDb = null, realReadOnly = false, unsubs = [], testMode = false, testStart = null;
+  function testSeed() {
+    const seed = { "wagon/main": merge(server, pending) };
+    const fac = facilities.length ? facilities : [
+      { id: "demo1", data: { owner: "Ashka", type: "Barracks", order: "Recruit", status: "working", detail: "", pos: 1 } },
+      { id: "demo2", data: { owner: "Barnaby", type: "Workshop", order: "Maintain", status: "idle", detail: "", pos: 2 } },
+      { id: "demo3", data: { owner: "Halgryn", type: "Garden", variant: "Herb", order: "Harvest", status: "working", detail: "Healer's kits", pos: 3 } }];
+    fac.forEach((f) => { seed["facilities/" + f.id] = f.data; });
+    requests.forEach((r) => { seed["requests/" + r.id] = r.data; });
+    logEntries.forEach((e) => { seed["log/" + e.id] = e.data; });
+    stockItems.forEach((e) => { seed["stock/" + e.id] = e.data; });
+    return seed;
+  }
+  function setTest(on) {
+    if (pending && Object.keys(pending).length && !testMode) { clearTimeout(flushTimer); flush(); }
+    clearTimeout(flushTimer); pending = {};
+    testMode = on;
+    document.body.classList.toggle("test-mode", on);
+    $("testStrip").hidden = !on;
+    if (on) {
+      testStart = testSeed(); connect(memDb(testStart), false);
+      $("testStrip").scrollIntoView({ block: "nearest" });
+    } else {
+      if (realDb) connect(realDb, realReadOnly);
+      else { db = null; facilities = []; requests = []; logEntries = []; stockItems = []; server = merge(DEFAULTS, {}); renderAll(); setReadOnly(true); banner("Couldn't reach the wagon's ledger. Check your connection and reload.", true); }
+    }
+  }
+  $("testBtn").addEventListener("click", () => setTest(true));
+  $("testLeave").addEventListener("click", () => setTest(false));
+  $("testReset").addEventListener("click", () => { if (testMode && testStart) { pending = {}; clearTimeout(flushTimer); connect(memDb(testStart), false); saving("Test copy reset."); } });
+
+  function connect(d, ro) {
+    unsubs.forEach((u) => { try { u(); } catch (e) {} }); unsubs = [];
+    db = d; exists = false;
+    if (readOnly !== ro) { setReadOnly(ro); if (!ro) banner(""); }
+    renderAll();
+    const loadTimer = setTimeout(() => banner("Still reaching the wagon's ledger. What you see may be out of date."), 10000);
+    let gotWagon = false, gotFac = false, gotLog = false;
+    const settle = (snap) => { if (snap && !snap.metadata?.fromCache && gotWagon && gotFac && gotLog) { clearTimeout(loadTimer); if (!readOnly) banner(""); } };
+    const fail = () => { clearTimeout(loadTimer); banner("Lost the connection to the wagon's ledger. Reload the page to reconnect.", true); };
+    unsubs.push(db.doc("wagon/main").onSnapshot((snap) => {
+      exists = snap.exists;
+      server = merge(DEFAULTS, snap.exists ? snap.data() : {});
+      gotWagon = true; renderWagon(); renderFacilities(); renderLevelTable(); renderShort(); renderDesk(); renderGuide(); showRoom(selected); settle(snap);
+    }, fail));
+    unsubs.push(db.collection("facilities").orderBy("pos").onSnapshot((snap) => {
+      facilities = snap.docs.map((d) => { const data = { ...(d.data() || {}) }; if (data.type === "Barrack") data.type = "Barracks"; return { id: d.id, data }; });
+      gotFac = true; renderFacilities(); renderWagon(); renderShort(); renderDesk(); renderGuide(); showRoom(selected); settle(snap);
+    }, fail));
+    unsubs.push(db.collection("requests").orderBy("at").limit(200).onSnapshot((snap) => {
+      requests = snap.docs.map((d) => ({ id: d.id, data: d.data() || {} }));
+      renderFacilities(); renderDesk();
+    }, () => {}));
+    unsubs.push(db.collection("mogs").orderBy("at").limit(500).onSnapshot((snap) => {
+      mogs = snap.docs.map((d) => ({ id: d.id, data: d.data() || {} }));
+      renderDesk();
+    }, () => {}));
+    unsubs.push(db.collection("stock").orderBy("at").limit(100).onSnapshot((snap) => {
+      stockItems = snap.docs.map((d) => ({ id: d.id, data: d.data() || {} }));
+      renderShort(); renderDesk();
+    }, () => {}));
+    unsubs.push(db.collection("log").orderBy("at", "desc").limit(100).onSnapshot((snap) => {
+      logEntries = snap.docs.map((d) => ({ id: d.id, data: d.data() || {} }));
+      gotLog = true; renderLog(); settle(snap);
+    }, fail));
+  }
+
+  (async () => {
+    let live = null;
+    try { live = window.wagonDb ? await window.wagonDb() : null; } catch (e) { live = null; }
+    realDb = live;
+    if (testMode) return;
+    if (!live) {
+      banner("Couldn't reach the wagon's ledger. Check your connection and reload. You can still try everything in test mode.", true);
+      setReadOnly(true); return;
+    }
+    connect(realDb, realReadOnly);
+  })();
+})();
+</script>
+
+</body></html>
