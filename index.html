@@ -247,6 +247,7 @@ details.spell p { margin: 6px 0 0; }
 .role-dm .player-only, body:not(.role-player) .player-only { display: none !important; }
 .pc.other .facdesc { opacity: .85; }
 .whochip { font-weight: 700; }
+#introHide { display: none !important; } /* the header toggle opens/closes the guide */
 .hirewrap { display: grid; gap: 4px; }
 .hirewrap .flabel { font-family: var(--display); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .hires { display: grid; gap: 6px; }
@@ -467,7 +468,6 @@ details.spell p { margin: 6px 0 0; }
           <li>Facilities don't craft items. That's Barnaby's job, so crafting rooms like the Smithy aren't on the list. The one exception is Barnaby's <b>Workshop</b>: only he can take it, it uses one of his slots, and it makes him better at his job (cheaper, faster repairs and quicker crafting) instead of making things itself.</li>
           <li>When your character levels up, you may swap one of your facilities for another.</li>
           <li>You can only pick facilities of your level or lower, and never the same one twice yourself. Two PCs can each own the same kind.</li>
-          <li>Some facilities need the right training (for example Arcane Study needs an arcane focus or tool as a spellcasting focus; Sanctuary and Sacristy need a holy symbol or druidic focus). Check the Guide for each one.</li>
         </ul>
         <h3>Bastion turns</h3>
         <ul>
@@ -1322,7 +1322,8 @@ details.spell p { margin: 6px 0 0; }
       g.append(sv("text", { x: x + 10, y: y + 40, "font-size": 12, fill: "var(--muted)" }, short(r.sub, 24)));
       svg.append(g);
     });
-    if (!specials.length) svg.append(sv("text", { x: x0 + bodyW + 12, y: top + bodyH - 10, "font-size": 12, fill: "var(--muted)" }, "Facilities appear as PCs add them."));
+    if (!specials.length) { svg.append(sv("text", { x: x0 + bodyW + 12, y: top + bodyH - 26, "font-size": 12, fill: "var(--muted)" }, "Facilities appear"));
+      svg.append(sv("text", { x: x0 + bodyW + 12, y: top + bodyH - 10, "font-size": 12, fill: "var(--muted)" }, "as PCs add them.")); }
   }
   const COST = { bolt: 5, hp: 5, wreck: 200 };
   function repairText() { const ws = facilities.some((f) => f.data.type === "Workshop"); return "Repairs " + (ws ? "2.5" : "5") + " gp per HP" + (ws ? " (Workshop)" : ""); }
