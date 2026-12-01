@@ -279,7 +279,7 @@ details.spell p { margin: 6px 0 0; }
   <header class="top">
     <div style="flex:1 1 540px;min-width:0">
       <div class="eyebrow">The Jobseekers' Bastion · drawn by Grimbo</div>
-      <div class="namerow"><h1><input id="wagonName" type="text" aria-label="Wagon name" value="The Wandering Bastion"></h1><button id="renameBtn" class="ghost" title="Give the wagon a new name">Rename</button></div>
+      <div class="namerow"><h1><input id="wagonName" type="text" aria-label="Wagon name" value=""></h1><button id="renameBtn" class="ghost" title="Give the wagon a new name">Rename</button></div>
     </div>
     <div class="turnbox">
       <button id="whoBtn" class="ghost whochip" title="Switch PC">Who are you?</button>
@@ -703,7 +703,9 @@ details.spell p { margin: 6px 0 0; }
   const DM_HASH = "01fea44c796d0ea2f1412d6aa3b24978118a61bce2937dfc4f25b509fd712b21";
   let who = "";
   const isDM = () => who === "DM";
-  let server = merge(DEFAULTS, {});
+  // Last-seen wagon kept on this device, so a reload shows it straight away instead of the defaults.
+  let cachedWagon = {}; try { cachedWagon = JSON.parse(localStorage.getItem("wagonCache") || "{}") || {}; } catch (e) {}
+  let server = merge(DEFAULTS, isObj(cachedWagon) ? cachedWagon : {});
   let pending = {}, flushTimer = null, chain = Promise.resolve();
   let facilities = [], logEntries = [], requests = [], stockItems = [], mogs = [], lastMog = null;
   const view = () => merge(server, pending);
@@ -1770,6 +1772,7 @@ details.spell p { margin: 6px 0 0; }
     unsubs.push(db.doc("wagon/main").onSnapshot((snap) => {
       exists = snap.exists;
       server = merge(DEFAULTS, snap.exists ? snap.data() : {});
+      if (!testMode && snap.exists) { try { localStorage.setItem("wagonCache", JSON.stringify(snap.data())); } catch (e) {} }
       gotWagon = true; renderWagon(); renderFacilities(); renderLevelTable(); renderShort(); renderDesk(); renderGuide(); showRoom(selected); settle(snap);
     }, fail));
     unsubs.push(db.collection("facilities").orderBy("pos").onSnapshot((snap) => {
